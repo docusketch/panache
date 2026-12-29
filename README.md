@@ -11,14 +11,14 @@ If you love the **benefits of HTML prototyping** but miss having **a big canvas 
 Just tell your agent to build your design artifacts with Panache. For example:
 
 
-> Use [Panache](https://github.com/docusketch/panache) to build a canvas for exploring this idea. Put each option in its own frame, side by side, so I can compare them and click into any one.
+> Use [Panache](docs/using-panache.md) to build a canvas for exploring this idea. Put each option in its own frame, side by side, so I can compare them and click into any one.
 
 
 ## Benchmarks
 
 Panache is very opinionated about performance but agnostic about most everything else.
 
-We zoomed from 3% to 100% and back over six seconds on a board of 362 phone designs, first as plain HTML and then with tiled previews like the ones Panache draws.
+We zoomed from 3% to 100% and back over six seconds on a [board of 362 phone designs](docs/research.md), first as plain HTML and then with tiled previews like the ones Panache draws.
 
 | Canvas types | Avg. FPS | Longest pause | Frames over 20 ms |
 | --- | ---: | ---: | ---: |
