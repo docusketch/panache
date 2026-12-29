@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Repair the test runner's PATH entry if agent-browser replaced its versioned browser.
+if ! command -v chrome >/dev/null; then
+  browser=$(printf '%s\n' "$HOME"/.agent-browser/browsers/chrome-*/chrome | sort -V | tail -1)
+  [[ -x "$browser" ]] || { echo 'Chrome for Testing is missing. Run .agents/setup.' >&2; exit 1; }
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$browser" "$HOME/.local/bin/chrome"
+fi

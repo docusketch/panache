@@ -1,0 +1,9 @@
+services:
+  bench:
+    command: python3 -m http.server "$PORT"
+    health: /index.html
+    portal:
+      title: Panache
+    portals:
+      - url: /benchmarks/
+        title: Panache benchmarks

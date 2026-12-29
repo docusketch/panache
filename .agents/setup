@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Panache uses Node's built-in WebSocket and Python's static file server.
+node -p 'process.version'
+node -e 'if (typeof WebSocket !== "function") throw Error("Panache tests require Node 22 or newer")'
+python3 --version
+
+if ! compgen -G "$HOME/.agent-browser/browsers/chrome-*/chrome" >/dev/null; then
+  echo 'Installing Chrome for Testing'
+  time agent-browser install
+fi
+.agents/resume
+chrome --version
