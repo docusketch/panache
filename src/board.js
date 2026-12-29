@@ -1,15 +1,19 @@
 import { camera } from './camera.js'
 import { canvas2d, webgl } from './surface.js'
 
-// Capture at the requested density, never in the pan loop.
-// A supplied image still wins for scripted or externally hosted content.
-const densityFor = (f, density) => Math.min(density, 2048 / Math.max(f.width, f.height))
+// Charge the upgrade budget for the exact pixels raster will allocate.
+function rasterSize({ width, height }, density) {
+  const scale = Math.min(density, 2048 / Math.max(width, height))
+  return { w: Math.ceil(width * scale), h: Math.ceil(height * scale) }
+}
+
+// A supplied image wins for scripted or externally hosted content.
 async function raster(f, density, signal) {
   const { html, preview, width, height } = f
   const bitmap = document.createElement('canvas')
-  const scale = densityFor(f, density)
-  bitmap.width = Math.ceil(width * scale)
-  bitmap.height = Math.ceil(height * scale)
+  const { w, h } = rasterSize(f, density)
+  bitmap.width = w
+  bitmap.height = h
   const ctx = bitmap.getContext('2d')
   const node = document.createElement('div')
   if (!preview) node.innerHTML = html
@@ -132,10 +136,11 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     const wanted = new Map()
     let remaining = 8e6
     for (const f of nearby) {
-      const base = previews.get(f), s = densityFor(f, 2)
-      const w = Math.ceil(f.width * s), h = Math.ceil(f.height * s)
-      if (wanted.has(base) || (w <= base.width && h <= base.height) || w * h > remaining) continue
-      wanted.set(base, f)
+      const image = previews.get(f)
+      if (wanted.has(image)) continue
+      const { w, h } = rasterSize(f, 2)
+      if ((w <= image.width && h <= image.height) || w * h > remaining) continue
+      wanted.set(image, f)
       remaining -= w * h
     }
     for (const [image, texture] of sharp) {
@@ -182,12 +187,20 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
   }
   surface(renderer === 'webgl')
 
+  // A visible placement may already have uploaded the image we picked for preloading.
+  function textureFor(image) {
+    if (!textures.has(image)) textures.set(image, screen.upload(image))
+    return textures.get(image)
+  }
+
   let lastX, lastY, lastScale
   function draw(c) {
     const d = Math.min(devicePixelRatio, 2), k = c.s * d
     const x = Math.round(c.x * d), y = Math.round(c.y * d)
     const w = Math.round(c.vw * d), h = Math.round(c.vh * d)
-    const dx = k === lastScale ? lastX - x : 0, dy = k === lastScale ? lastY - y : 0
+    // Project eight frames ahead only during a pan. Zoom also moves the origin.
+    const aheadX = k === lastScale ? (lastX - x) * 8 : 0
+    const aheadY = k === lastScale ? (lastY - y) * 8 : 0
     lastX = x; lastY = y; lastScale = k
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     screen.begin()
@@ -207,22 +220,24 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       const l = x + f.x * k, t = y + f.y * k
       const r = l + f.width * k, b = t + f.height * k
       if (l >= w || t >= h || r <= 0 || b <= 0) {
-        if (!(dx || dy) || l >= w + dx * 8 || r <= dx * 8 || t >= h + dy * 8 || b <= dy * 8) continue
+        if (!aheadX && !aheadY) continue
+        if (l >= w + aheadX || r <= aheadX || t >= h + aheadY || b <= aheadY) continue
         const gap = Math.max(l - w, -r, t - h, -b)
-        if (gap < nearest && !textures.has(previews.get(f)) && !sharp.has(previews.get(f))) {
-          next = previews.get(f)
-          nearest = gap
-        }
+        if (gap >= nearest) continue
+        const image = previews.get(f)
+        if (textures.has(image) || sharp.has(image)) continue
+        next = image
+        nearest = gap
         continue
       }
       const image = previews.get(f)
       const high = f.width * k > image.width && sharp.get(image)
-      if (!high && !textures.has(image)) textures.set(image, screen.upload(image))
-      screen.draw(high || textures.get(image), l, t, f.width * k, f.height * k)
+      screen.draw(high || textureFor(image), l, t, f.width * k, f.height * k)
     }
-    if (next && !textures.has(next)) textures.set(next, screen.upload(next))
+    if (next) textureFor(next)
   }
 
+  // Prediction and zoom can show native text. Only selection runs mount.
   function insert(f) {
     const node = document.createElement('div')
     node.inert = true
@@ -232,6 +247,11 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     live.set(f.id, entry)
     world.append(node)
     return entry
+  }
+
+  function removeLive(id, entry) {
+    entry.node.remove()
+    live.delete(id)
   }
 
   function visible(f) {
@@ -257,13 +277,11 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     for (const f of targets.slice(0, 8)) if (!live.has(f.id)) insert(f)
   }
 
-  // Resolve small preview textures into native text without starting applications.
   // Reconcile the prediction at rest. Edited frames stay connected at every scale.
   function detail() {
     for (const [id, entry] of live) {
       if (entry.keep || entry.frame === selected || detailed(entry.frame)) continue
-      entry.node.remove()
-      live.delete(id)
+      removeLive(id, entry)
     }
     for (const f of frames) if (!live.has(f.id) && detailed(f)) insert(f)
     warm()
@@ -277,10 +295,7 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       if (previous.keep || detailed(previous.frame)) {
         previous.node.inert = true
         previous.node.style.zIndex = ''
-      } else {
-        previous.node.remove()
-        live.delete(selected.id)
-      }
+      } else removeLive(selected.id, previous)
     }
     selected = f
     const entry = f && (live.get(f.id) ?? insert(f))
@@ -371,14 +386,12 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       const byId = new Map(next.frames.map(f => [f.id, f]))
       for (const [id, entry] of live) {
         const f = byId.get(id), old = entry.frame
+        // A placement can move without losing the state of its live document.
         if (f && f.html === old.html && f.width === old.width && f.height === old.height) {
           entry.frame = f
           entry.node.style.left = `${f.x}px`
           entry.node.style.top = `${f.y}px`
-        } else {
-          entry.node.remove()
-          live.delete(id)
-        }
+        } else removeLive(id, entry)
       }
       for (const texture of textures.values()) screen.free(texture)
       textures.clear()

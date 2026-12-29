@@ -15,8 +15,7 @@ const FRICTION = 0.09, GLIDE_MIN = 0.1, GLIDE_END = 0.01, GLIDE_MAX = 3
 const REST_MS = 200, SHEET_MS = 400, SHARP_MS = 600
 const KEY_STEP = 120
 const SHEET_UP = 'translate(0px, 0px)', SHEET_DOWN = 'translate(-200000px, 0px)'
-// A wheel gesture is over once the wheel has been quiet this long: whose it is (the camera's, or something in the
-// world that scrolls) is decided as it begins and holds until then, so a flick's tail never changes hands.
+// Keep the same wheel owner through a flick's momentum tail, until this much silence.
 const LATCH_MS = 180
 // How long after a click a frame loading at its place is still entered.
 const RETRY_MS = 3000
@@ -62,14 +61,13 @@ export const camera = (view, world, {
   const sheetSet = (up) => { if (sheetUp !== up) { sheetUp = up; sheet.style.transform = up ? SHEET_UP : SHEET_DOWN } }
   const lower = () => { if (!space && !dragging) sheetSet(false) }
 
-  // ---- Scrolling inside the world: whose a wheel gesture is ----
+  // ---- Wheel ownership inside the world ----
 
   let mode = scroll
   // hovered: the mouse has really moved since the camera last did. entered: the box a press went into ('enter').
   let hovered = false, entered = null, wheelAt = -1e9, latched = false, chainOf = null, chainList = []
-  // The ring around what has been entered: four bars (top, right, bottom, left), each a box that never changes and is
-  // placed and stretched by its transform alone, as the sheet is moved. One box given a new size cost a paint of the
-  // whole world at the press (250 ms on the measuring machine, against 17).
+  // Transform four fixed bars (top, right, bottom, left). Resizing one outline repainted
+  // the whole world on press (250 ms vs 17 ms).
   const RING_OFF = 'translate(-200000px, 0px)', RING_W = 2, RING_GAP = 3, BAR = 100
   const bars = [0, 1, 2, 3].map(() => {
     const el = document.createElement('div')
@@ -91,16 +89,17 @@ export const camera = (view, world, {
     bars[2].style.transform = `translate(${left}px, ${bottom}px) ${across}`
     bars[3].style.transform = `translate(${left}px, ${top}px) ${down}`
   }
-  // What scrolls around an element of the world, innermost first, with the axes it has more content on. In a frame
-  // the list ends with the frame's own document, when that scrolls. Read once per wheel gesture and per press.
+  // A document scrolls by default. Other elements need an explicit scrollable overflow.
+  const allowsScroll = (overflow, root) => root ? !/hidden|clip/.test(overflow) : /auto|scroll/.test(overflow)
+  // Cache scrollable ancestors, innermost first, until the target changes, a new gesture or a press.
   const chain = (target) => {
     if (target === chainOf) return chainList
     const list = [], doc = target.ownerDocument, win = doc.defaultView
     if (doc !== document || world.contains(target)) {
       for (let el = target; el && el !== world; el = el.parentElement) {
         const top = el === doc.documentElement, s = win.getComputedStyle(el), node = top ? doc.scrollingElement ?? el : el
-        const may = (v) => (top ? !/hidden|clip/.test(v) : /auto|scroll/.test(v))
-        const x = may(s.overflowX) && node.scrollWidth > node.clientWidth + 1, y = may(s.overflowY) && node.scrollHeight > node.clientHeight + 1
+        const x = allowsScroll(s.overflowX, top) && node.scrollWidth > node.clientWidth + 1
+        const y = allowsScroll(s.overflowY, top) && node.scrollHeight > node.clientHeight + 1
         if (x || y) list.push({ el: node, x, y })
       }
     }
@@ -115,11 +114,11 @@ export const camera = (view, world, {
       ? y && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)
       : x && (dx > 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0)))
   }
-  // The box a press enters: what clips the outermost thing that scrolls around it (a phone around its scrolling page
-  // and its bars; for a press in a frame, what clips the frame), or that thing itself when nothing clips it.
-  const boxOf = (el) => {
-    for (let p = el.parentElement; p && p !== world; p = p.parentElement) if (/hidden|clip/.test(getComputedStyle(p).overflow)) return p
-    return el
+  const nearestClip = (el) => {
+    for (; el && el !== world; el = el.parentElement) {
+      if (/hidden|clip/.test(getComputedStyle(el).overflow)) return el
+    }
+    return null
   }
   const leave = () => {
     if (!entered) return
@@ -132,35 +131,27 @@ export const camera = (view, world, {
     for (const el of (doc ?? box).querySelectorAll('*')) {
       if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) continue
       const s = win.getComputedStyle(el), top = el === doc?.documentElement
-      const may = (v) => (top ? !/hidden|clip/.test(v) : /auto|scroll/.test(v))
-      if ((may(s.overflowY) && el.scrollHeight > el.clientHeight + 1) || (may(s.overflowX) && el.scrollWidth > el.clientWidth + 1)) return true
+      if (allowsScroll(s.overflowY, top) && el.scrollHeight > el.clientHeight + 1) return true
+      if (allowsScroll(s.overflowX, top) && el.scrollWidth > el.clientWidth + 1) return true
     }
     return false
   }
   const enter = (target, f) => {
     chainOf = null
-    let box = f ?? chain(target).at(-1)?.el
-    // What scrolls around the press is known to; a frame, or a box found below, is looked into.
-    const known = !f && !!box
-    if (!box) {
-      // A press on a part that does not scroll itself (a phone's bar or dock) enters the box that clips it, when
-      // something scrolls in there.
-      for (box = target; box && box !== world && !/hidden|clip/.test(getComputedStyle(box).overflow); box = box.parentElement);
-      if (box === world) box = null
-    }
-    if (!box || !world.contains(box) || !(known || scrollsWithin(box))) return leave()
-    const root = boxOf(box)
+    // A press on a fixed bar can still enter the scrolling phone it belongs to.
+    // Only scan descendants if the press didn't already identify a scroller.
+    const scroller = f ? null : chain(target).at(-1)?.el
+    const box = f ?? scroller ?? nearestClip(target)
+    if (!box || !world.contains(box) || (!scroller && !scrollsWithin(box))) return leave()
+    const root = nearestClip(box.parentElement) ?? box
     if (entered === root) return
     entered = root
     // Read as a press lands, when the camera is still.
     ringAt(root.getBoundingClientRect())
   }
-  // A click in the world can replace what is under it (a prototype that draws its next screen). Once the click has
-  // been handled (the frame after the release: a frame that its own click removes never hears of that click), what
-  // is then at the place of the press is entered, unless what was entered is still there: so the
-  // ring never stays around something that is gone, and a screen that scrolls is entered when it follows one that
-  // did not. A frame still loading there is entered when it has loaded (frame()), for RETRY_MS at most.
-  // pressAt: where the last press that may enter landed, in the window; none once the camera has moved.
+  // A click can replace its own iframe. Schedule from pointerup so we can hit-test
+  // after the click even if the old document disappears. Retry on iframe load for RETRY_MS.
+  // Camera movement invalidates the saved window coordinates.
   let pressAt = null, retryUntil = 0
   // What of the world is at a point of the window, under the sheet when that is up, and looking into a frame when
   // one is there: [element, frame].
@@ -181,9 +172,8 @@ export const camera = (view, world, {
     else if (!only) retryUntil = performance.now() + RETRY_MS
   }
   const released = () => { if (pressAt) requestAnimationFrame(() => reenter()) }
-  // Whether this wheel event belongs to something that scrolls in the world, not to the camera. f: the frame it came
-  // from, if any. Left alone, the browser scrolls what is under the cursor; at its end the event is cancelled, so
-  // nothing moves and nothing behind it scrolls either.
+  // Enter mode reserves the whole box. Hover mode needs room in the initial direction.
+  // Once content owns a gesture, let the browser scroll it but swallow overscroll at the edge.
   const inside = (e, f) => {
     if (mode === 'off') return false
     const now = performance.now()
@@ -259,20 +249,23 @@ export const camera = (view, world, {
       zoomLeft = s === min || s === max ? 0 : zoomLeft - step
       zoomAbout(s, zx, zy)
     }
-    clamp()
-    write()
-    moved()
+    applyMove()
     if (tween || thrown || easeX || easeY || zoomLeft) raf = requestAnimationFrame(frame)
     else last = 0
   }
-  // After a frame the camera moved in: the sheet is up, and the rest is counted from now. What was entered is left,
-  // and the wheel is the camera's again until the mouse really moves.
-  const moved = () => {
+  const lowerLater = () => {
+    clearTimeout(sheetTimer)
+    sheetTimer = setTimeout(lower, SHEET_MS)
+  }
+  // Content sliding under a stationary pointer must not acquire the next wheel gesture.
+  const applyMove = () => {
+    clamp()
+    write()
     sheetSet(true)
     hovered = false
     pressAt = null
     leave()
-    clearTimeout(sheetTimer); sheetTimer = setTimeout(lower, SHEET_MS)
+    lowerLater()
     clearTimeout(restTimer); restTimer = setTimeout(rest, REST_MS)
     clearTimeout(sharpTimer)
     onMove(api)
@@ -284,9 +277,8 @@ export const camera = (view, world, {
     onRest(api)
     sharpTimer = setTimeout(sharpen, SHARP_MS - REST_MS)
   }
-  // With will-change Chrome keeps the world as it was last drawn and scales that. Above 100% that is a stretch, so
-  // once the camera has rested will-change is dropped for two frames: Chrome draws the world at the scale it is at,
-  // and keeps that drawing when will-change is back. Back at 100% or below, the same step returns to the 100% drawing.
+  // Chrome stretches the cached layer during zoom. Leave will-change off for a paint
+  // between animation callbacks so Chrome redraws at the settled scale.
   let drawnAt = 1
   const sharpen = () => {
     const want = Math.max(1, c.s)
@@ -389,7 +381,7 @@ export const camera = (view, world, {
       const rested = ev?.type !== 'pointerup' || ev.timeStamp - now[0] > 60
       const vx = dt > 0 ? -(now[1] - then[1]) / dt : 0, vy = dt > 0 ? -(now[2] - then[2]) / dt : 0, speed = Math.hypot(vx, vy)
       if (!rested && speed >= GLIDE_MIN && !reduced.matches) { thrown = { ux: vx / speed, uy: vy / speed, speed: Math.min(speed, GLIDE_MAX) }; kick() }
-      clearTimeout(sheetTimer); sheetTimer = setTimeout(lower, SHEET_MS)
+      lowerLater()
     }
     cap.addEventListener('pointermove', (m) => {
       if (m.pointerId !== e.pointerId) return
@@ -418,8 +410,8 @@ export const camera = (view, world, {
     e.preventDefault()
     e.stopImmediatePropagation()
   }, { capture: true, signal: stop.signal })
-  // A real move of the mouse lifts the sheet at once. The moves Chrome sends when content slides under a still cursor
-  // carry the same screen position.
+  // Chrome also sends pointermove when content slides under a stationary cursor.
+  // Only a change in screen coordinates restores hover.
   const stir = (e) => {
     const really = e.screenX !== lastX || e.screenY !== lastY
     lastX = e.screenX; lastY = e.screenY
@@ -471,6 +463,11 @@ export const camera = (view, world, {
   }
   addEventListener('keyup', (e) => { if (e.code === 'Space') releaseSpace() }, on)
   addEventListener('blur', releaseSpace, on)
+  const keyPan = (dx, dy) => {
+    gesture()
+    if (reduced.matches) { panX += dx; panY += dy } else { easeX += dx; easeY += dy }
+    kick()
+  }
   view.addEventListener('keydown', (e) => {
     if (e.target !== view || e.metaKey || e.ctrlKey || e.altKey) return
     const d = {
@@ -480,9 +477,7 @@ export const camera = (view, world, {
     }[e.key]
     if (!d) return
     e.preventDefault()
-    gesture()
-    if (reduced.matches) { panX += d[0]; panY += d[1] } else { easeX += d[0]; easeY += d[1] }
-    kick()
+    keyPan(d[0], d[1])
   }, on)
 
   // ---- The window's size ----
@@ -499,12 +494,12 @@ export const camera = (view, world, {
   world.addEventListener('focusin', (e) => {
     if (!e.target.matches(':focus-visible')) return
     const r = e.target.getBoundingClientRect(), m = 24
-    const need = (lo, hi, size) => (hi - lo > size - 2 * m ? lo - m : lo < m ? lo - m : hi > size - m ? hi - size + m : 0)
+    const need = (lo, hi, size) => {
+      if (hi - lo > size - 2 * m || lo < m) return lo - m
+      return hi > size - m ? hi - size + m : 0
+    }
     const dx = need(r.left - rl, r.right - rl, vw), dy = need(r.top - rt, r.bottom - rt, vh)
-    if (!dx && !dy) return
-    gesture()
-    if (reduced.matches) { panX += dx; panY += dy } else { easeX += dx; easeY += dy }
-    kick()
+    if (dx || dy) keyPan(dx, dy)
   }, on)
   // A resized window keeps the same point of the world at its centre.
   addEventListener('resize', () => {
@@ -525,13 +520,13 @@ export const camera = (view, world, {
     centre: () => api.toWorld(vw / 2, vh / 2),
     // Now, with no animation. set: the state itself. place: scale s with world point (wx, wy) at a point of the view
     // (its centre unless given). shift: by a distance on screen, for when the world's content moved under the view.
-    set: ({ x = c.x, y = c.y, s = c.s }) => { tween = thrown = null; c.x = x; c.y = y; c.s = clampS(s); clamp(); write(); moved() },
+    set: ({ x = c.x, y = c.y, s = c.s }) => { tween = thrown = null; c.x = x; c.y = y; c.s = clampS(s); applyMove() },
     place: (s, wx, wy, px = vw / 2, py = vh / 2) => { s = clampS(s); api.set({ s, x: px - wx * s, y: py - wy * s }) },
     shift: (dx, dy) => {
       // The world moved under the view and the camera follows: what was pressed is where it was, so it is looked
       // for again there (a click that made a prototype draw a taller screen).
       const p = pressAt
-      c.x += dx; c.y += dy; clamp(); write(); moved()
+      c.x += dx; c.y += dy; applyMove()
       if (p) { pressAt = p; requestAnimationFrame(() => reenter()) }
     },
     // Glide to a scale and the world point to put at the view's centre: the scale on a log curve, the point in a
