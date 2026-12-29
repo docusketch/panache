@@ -135,6 +135,28 @@ test('destroy removes everything the board added and stops listening', async () 
 
 // ---- Panning ----
 
+test('a pan prepares HTML ahead of the leading edge, then releases unused designs', async () => {
+  const frames = Array.from({ length: 9 }, (_, i) => ({
+    id: i, x: i * 300, y: 0, width: 260, height: 180,
+    html: `<button>Design ${i}</button>`,
+    mount() { throw Error('Panning must not activate a design') },
+  }))
+  const a = await mount(frames)
+  a.cam.place(1, 1330, 90)
+  await rested(a.cam)
+  const labels = () => [...a.view.querySelectorAll('button')].map(b => b.textContent)
+  for (const sign of [1, -1]) {
+    const ahead = `Design ${4 + sign * 2}`
+    assert(!labels().includes(ahead), 'offscreen frame already present')
+    await wheel(...centre(a.view), sign * 24, 0)
+    await settle(a.cam)
+    assert(labels().includes(ahead), 'next frame was not ready before entering the viewport')
+    assert(!labels().includes(`Design ${4 - sign * 2}`), 'preloaded behind the camera')
+    await rested(a.cam)
+    assert(!labels().includes(ahead), 'unused prediction survived rest')
+  }
+})
+
 test('the wheel and a background drag pan the camera', async () => {
   const a = await mount(pair())
   const [bx, by] = background(a)
@@ -154,6 +176,27 @@ test('the wheel and a background drag pan the camera', async () => {
 })
 
 // ---- Zoom ----
+
+test('pinching away from centre prepares the target before the first zoom paint', async () => {
+  const frames = Array.from({ length: 30 }, (_, i) => ({
+    id: i, x: i * 240, y: 0, width: 200, height: 150,
+    html: `<button>Frame ${i}</button>`,
+    mount() { throw Error('Prediction must not activate a frame') },
+  }))
+  const a = await mount(frames)
+  await rested(a.cam)
+  const start = a.cam.s
+  let first
+  a.view.addEventListener('wheel', () => requestAnimationFrame(() => {
+    first = [...a.view.querySelectorAll('[inert] button')].map(b => b.textContent)
+  }), { once: true })
+  await wheel(...frameCentre(a, 26), 0, -20, 2)
+  await until(() => first && a.cam.s > start, 'first pinch frame')
+  assert(first.includes('Frame 26'), 'the design under the pointer was still a preview')
+  assert(!first.includes('Frame 15'), 'prepared the centre instead of the pointer neighborhood')
+  await rested(a.cam)
+  equal(a.view.querySelector('button'), null, 'an aborted zoom left detail on the overview')
+})
 
 test('Ctrl-wheel zooms about the cursor and stops at the limit', async () => {
   const a = await mount(pair())
@@ -200,6 +243,25 @@ const retained = () => [
 ]
 
 for (const renderer of ['webgl', '2d']) {
+  test(`zoom shows HTML without activating or retaining untouched frames (${renderer})`, async () => {
+    const frames = [0, 1].map(i => ({
+      id: i, x: i * 1600, y: 0, width: 320, height: 240,
+      html: `<button>Option ${i}</button>`,
+      mount() { throw Error('Zoom must not start the application') },
+    }))
+    const a = await mount(frames, { renderer })
+    for (const f of frames) {
+      a.cam.place(1.5, f.x + 160, 120)
+      await rested(a.cam)
+      equal(a.view.querySelectorAll('button').length, 1, 'only the visible frame has HTML')
+      equal(a.view.querySelector('button').textContent, `Option ${f.id}`, 'visible design')
+      equal(a.selections.length, 0, 'no selection on zoom')
+    }
+    a.cam.place(.2, 960, 120)
+    await rested(a.cam)
+    equal(a.view.querySelector('button'), null, 'overview released the untouched HTML')
+  })
+
   test(`changed frames keep their state through visits, zoom and update (${renderer})`, async () => {
     const a = await mount(retained(), { renderer })
     // Zoom out, then click the frame's preview.
@@ -255,6 +317,28 @@ for (const renderer of ['webgl', '2d']) {
 
 const probeWebGL = () => !!document.createElement('canvas').getContext('webgl2')
 
+test('idle previews resolve fine detail without activating the frame', async () => {
+  // A large second design reduces the initial density below half a pixel per CSS pixel.
+  const stripes = document.createElement('canvas')
+  stripes.width = 400
+  stripes.height = 300
+  const ctx = stripes.getContext('2d')
+  for (let x = 0; x < 400; x++) {
+    ctx.fillStyle = x % 2 ? 'blue' : 'red'
+    ctx.fillRect(x, 0, 1, 300)
+  }
+  const f = { ...solid('stripes', 0, 0, 'black'), preview: stripes.toDataURL() }
+  const a = await mount([f, solid('large', 500, 0, 'white', [10000, 10000])], { renderer: '2d' })
+  a.cam.place(2, 100, 75)
+  const [x, y] = frameCentre(a, 'stripes')
+  await until(() => pixel(a, x, y)[0] > 245 && pixel(a, x + 1, y)[2] > 245, 'individual red and blue stripes')
+  equal(a.selections.length, 0, 'preview selected a design')
+  await a.board.update(await prepare([solid('stripes', 0, 0, 'green')]))
+  a.cam.place(.5, 100, 75)
+  await rested(a.cam)
+  colour(pixel(a, x, y), [0, 128, 0, 255], 'updated design replaced cached pixels')
+})
+
 test('the 2D renderer draws previews at overview and detail scales', async () => {
   const a = await mount(pair(), { renderer: '2d' })
   equal(a.renderers.join(), '2d', 'renderers')
@@ -281,7 +365,9 @@ test('a board falls back to 2D when WebGL 2 is unavailable', async () => {
 
 test('a board switches to 2D when its WebGL context is lost', async () => {
   if (!probeWebGL()) skip('WebGL 2 is unavailable in this browser')
-  const a = await mount(pair())
+  // Stay in the overview so the pixels under test belong to the canvas, not the HTML overlay.
+  const a = await mount(pair(), { width: 340 })
+  await rested(a.cam)
   equal(a.renderers.join(), 'webgl', 'renderers at start')
   a.view.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()
   await until(() => a.renderers.length === 2, 'the 2D renderer')

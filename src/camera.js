@@ -32,7 +32,7 @@ export const direct = (el) => {
 // The world is drawn at translate(x, y) scale(s) from the view's top left.
 export const camera = (view, world, {
   min = 0.03, max = 3, scroll = 'enter', press = () => true,
-  onMove = () => {}, onRest = () => {},
+  onMove = () => {}, onRest = () => {}, onZoomStart, onPanStart,
 } = {}) => {
   const stop = new AbortController(), on = { signal: stop.signal }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -204,6 +204,7 @@ export const camera = (view, world, {
   // point of the view, a throw (the glide after a drag), and a tween to a target.
   let panX = 0, panY = 0, easeX = 0, easeY = 0, zoomLeft = 0, zoomEase = false, zx = 0, zy = 0, thrown = null, tween = null
   let raf = 0, last = 0, restTimer = 0, sheetTimer = 0, sharpTimer = 0
+  let zooming = false, panning = false
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame) }
   const clampS = (s) => Math.min(max, Math.max(min, s))
   // The world's edge may come as far in as the window's centre.
@@ -240,9 +241,18 @@ export const camera = (view, world, {
       const dx = done ? easeX : easeX * k, dy = done ? easeY : easeY * k
       panX += dx; panY += dy; easeX -= dx; easeY -= dy
     }
+    if (!panning && !zoomLeft && (panX || panY)) {
+      panning = true
+      onPanStart?.(panX, panY)
+    }
     c.x -= panX; c.y -= panY
     panX = panY = 0
     if (zoomLeft) {
+      // Wheel, trackpad and touch share this anchor. Prepare once per inward gesture.
+      if (!zooming && zoomLeft > 0 && c.s < max) {
+        zooming = true
+        onZoomStart?.(api.toWorld(zx, zy), zx, zy, Math.max(1, c.s))
+      }
       const step = zoomEase && Math.abs(zoomLeft) > 0.004 ? zoomLeft * (1 - Math.exp(-dt / EASE_MS)) : zoomLeft
       const s = clampS(c.s * Math.exp(step))
       // At a limit, what is left of the zoom is dropped.
@@ -270,6 +280,7 @@ export const camera = (view, world, {
   const rest = () => {
     // A drag that is held still has not rested.
     if (dragging || raf) { restTimer = setTimeout(rest, REST_MS); return }
+    zooming = panning = false
     onRest(api)
     sharpTimer = setTimeout(sharpen, SHARP_MS - REST_MS)
   }
@@ -528,6 +539,7 @@ export const camera = (view, world, {
     glide: (to, ms = 320) => {
       thrown = null
       easeX = easeY = zoomLeft = 0
+      if (to.s > c.s) onZoomStart?.(to, vw / 2, vh / 2, clampS(to.s))
       tween = { from: { s: c.s, ...api.centre() }, to: { ...to, s: clampS(to.s) }, ms: reduced.matches ? 0 : ms }
       kick()
     },

@@ -1,11 +1,13 @@
 import { camera } from './camera.js'
 import { canvas2d, webgl } from './surface.js'
 
-// One snapshot per distinct design, never a DOM capture in the pan loop.
+// Capture at the requested density, never in the pan loop.
 // A supplied image still wins for scripted or externally hosted content.
-async function raster({ html, preview, width, height }, density) {
+const densityFor = (f, density) => Math.min(density, 2048 / Math.max(f.width, f.height))
+async function raster(f, density, signal) {
+  const { html, preview, width, height } = f
   const bitmap = document.createElement('canvas')
-  const scale = Math.min(density, 2048 / Math.max(width, height))
+  const scale = densityFor(f, density)
   bitmap.width = Math.ceil(width * scale)
   bitmap.height = Math.ceil(height * scale)
   const ctx = bitmap.getContext('2d')
@@ -21,14 +23,18 @@ async function raster({ html, preview, width, height }, density) {
     bitmap.style.cssText = `position:fixed;top:0;left:0;opacity:0;pointer-events:none;width:${width}px;height:${height}px`
     bitmap.append(node)
     document.body.append(bitmap)
+    const cancel = () => bitmap.remove()
+    signal?.addEventListener('abort', cancel)
     let timer
     try {
       await Promise.all([...node.querySelectorAll('img')].map(img => img.decode()))
       await document.fonts.ready
+      signal?.throwIfAborted()
       await new Promise((resolve, reject) => {
         timer = setTimeout(() => reject(Error('No canvas paint')), 2000)
         bitmap.onpaint = () => {
           try {
+            signal?.throwIfAborted()
             ctx.drawElementImage(node, 0, 0, bitmap.width, bitmap.height)
             resolve()
           } catch (error) { reject(error) }
@@ -37,10 +43,12 @@ async function raster({ html, preview, width, height }, density) {
       })
       return bitmap
     } catch {
+      signal?.throwIfAborted()
       // Partial implementations may expose the API but never send paint.
       // Use the same inline SVG path as browsers without drawable elements.
       ctx.reset()
     } finally {
+      signal?.removeEventListener('abort', cancel)
       clearTimeout(timer)
       bitmap.onpaint = null
       bitmap.remove()
@@ -52,10 +60,11 @@ async function raster({ html, preview, width, height }, density) {
   if (preview) image.src = preview
   else {
     const body = new XMLSerializer().serializeToString(node)
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${body}</foreignObject></svg>`
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${bitmap.width}" height="${bitmap.height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><foreignObject width="100%" height="100%">${body}</foreignObject></svg>`
     image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   }
   await image.decode()
+  signal?.throwIfAborted()
   ctx.drawImage(image, 0, 0, bitmap.width, bitmap.height)
   return bitmap
 }
@@ -108,13 +117,63 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
   let canvas, screen, base, selected, pressed
   const textures = new Map()
   const live = new Map()
+  const sharp = new Map()
+  let warming, hoverTimer
+
+  // Key by the shared base bitmap so repeated placements cost one upgrade.
+  // Keep only the nearest eight megapixels, separate from the base scene.
+  function warm(centre = cam.centre()) {
+    warming?.abort()
+    warming = new AbortController()
+    const { signal } = warming
+    const distance = f => (f.x + f.width / 2 - centre.x) ** 2 + (f.y + f.height / 2 - centre.y) ** 2
+    const nearby = frames.filter(f => !live.has(f.id) && (f.preview || canPreviewHTML(f)))
+    nearby.sort((a, b) => Number(visible(b)) - Number(visible(a)) || distance(a) - distance(b))
+    const wanted = new Map()
+    let remaining = 8e6
+    for (const f of nearby) {
+      const base = previews.get(f), s = densityFor(f, 2)
+      const w = Math.ceil(f.width * s), h = Math.ceil(f.height * s)
+      if (wanted.has(base) || (w <= base.width && h <= base.height) || w * h > remaining) continue
+      wanted.set(base, f)
+      remaining -= w * h
+    }
+    for (const [image, texture] of sharp) {
+      if (wanted.has(image)) continue
+      screen.free(texture)
+      sharp.delete(image)
+    }
+    const queue = [...wanted].filter(([image]) => !sharp.has(image))
+    const schedule = () => {
+      if (!queue.length || signal.aborted) return
+      if (window.requestIdleCallback) window.requestIdleCallback(run)
+      else setTimeout(run, 32)
+    }
+    async function run() {
+      if (signal.aborted) return
+      const [image, f] = queue.shift()
+      try {
+        const bitmap = await raster(f, 2, signal)
+        if (signal.aborted) return
+        sharp.set(image, screen.upload(bitmap))
+        if (visible(f) && !live.has(f.id) && f.width * cam.s * Math.min(devicePixelRatio, 2) > image.width) draw(cam)
+      } catch {
+        // A cancelled or unavailable upgrade leaves the original preview intact.
+      }
+      schedule()
+    }
+    schedule()
+  }
+
   function surface(gpu) {
+    warming?.abort()
+    sharp.clear()
     canvas?.remove()
     canvas = document.createElement('canvas')
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
     if (gpu) {
       try { screen = webgl(canvas) } catch { return surface(false) }
-      canvas.addEventListener('webglcontextlost', () => { surface(false); draw(cam) }, events)
+      canvas.addEventListener('webglcontextlost', () => { surface(false); draw(cam); warm() }, events)
     } else screen = canvas2d(canvas)
     textures.clear()
     base = screen.upload(overview)
@@ -123,10 +182,13 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
   }
   surface(renderer === 'webgl')
 
+  let lastX, lastY, lastScale
   function draw(c) {
     const d = Math.min(devicePixelRatio, 2), k = c.s * d
     const x = Math.round(c.x * d), y = Math.round(c.y * d)
     const w = Math.round(c.vw * d), h = Math.round(c.vh * d)
+    const dx = k === lastScale ? lastX - x : 0, dy = k === lastScale ? lastY - y : 0
+    lastX = x; lastY = y; lastScale = k
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     screen.begin()
     if (k <= scale || (width * k <= w * 2 && height * k <= h * 2 && scale < 1)) {
@@ -138,21 +200,81 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       }
       return
     }
+    // During a long pan, upload at most one upcoming texture after visible work.
+    let next, nearest = Infinity
     for (const f of frames) {
       if (live.has(f.id)) continue
       const l = x + f.x * k, t = y + f.y * k
-      if (l >= w || t >= h || l + f.width * k <= 0 || t + f.height * k <= 0) continue
+      const r = l + f.width * k, b = t + f.height * k
+      if (l >= w || t >= h || r <= 0 || b <= 0) {
+        if (!(dx || dy) || l >= w + dx * 8 || r <= dx * 8 || t >= h + dy * 8 || b <= dy * 8) continue
+        const gap = Math.max(l - w, -r, t - h, -b)
+        if (gap < nearest && !textures.has(previews.get(f)) && !sharp.has(previews.get(f))) {
+          next = previews.get(f)
+          nearest = gap
+        }
+        continue
+      }
       const image = previews.get(f)
-      if (!textures.has(image)) textures.set(image, screen.upload(image))
-      screen.draw(textures.get(image), l, t, f.width * k, f.height * k)
+      const high = f.width * k > image.width && sharp.get(image)
+      if (!high && !textures.has(image)) textures.set(image, screen.upload(image))
+      screen.draw(high || textures.get(image), l, t, f.width * k, f.height * k)
     }
+    if (next && !textures.has(next)) textures.set(next, screen.upload(next))
+  }
+
+  function insert(f) {
+    const node = document.createElement('div')
+    node.inert = true
+    node.style.cssText = `position:absolute;pointer-events:auto;overflow:auto;left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px`
+    node.innerHTML = f.html
+    const entry = { node, frame: f, keep: false, activated: false }
+    live.set(f.id, entry)
+    world.append(node)
+    return entry
+  }
+
+  function visible(f) {
+    return cam.x + f.x * cam.s < cam.vw && cam.y + f.y * cam.s < cam.vh &&
+      cam.x + (f.x + f.width) * cam.s > 0 && cam.y + (f.y + f.height) * cam.s > 0
+  }
+
+  const canPreviewHTML = f => !f.preview && !/<iframe\b/i.test(f.html)
+  const detailed = f => visible(f) && canPreviewHTML(f) && (cam.s >= .75 ||
+    (cam.s >= .4 && f.width * cam.s * devicePixelRatio > previews.get(f).width))
+
+  // Predict the reading viewport around the pinch, not the centre of the board.
+  // Bound speculative DOM work even on a wall of tiny frames.
+  function predict(focus, px, py, s) {
+    if (s < .4) return
+    const left = focus.x - px / s, top = focus.y - py / s
+    const right = left + cam.vw / s, bottom = top + cam.vh / s
+    const distance = f => Math.max(0, f.x - focus.x, focus.x - f.x - f.width) ** 2 +
+      Math.max(0, f.y - focus.y, focus.y - f.y - f.height) ** 2
+    const targets = frames.filter(f => f.x < right && f.x + f.width > left &&
+      f.y < bottom && f.y + f.height > top && canPreviewHTML(f))
+    targets.sort((a, b) => distance(a) - distance(b))
+    for (const f of targets.slice(0, 8)) if (!live.has(f.id)) insert(f)
+  }
+
+  // Resolve small preview textures into native text without starting applications.
+  // Reconcile the prediction at rest. Edited frames stay connected at every scale.
+  function detail() {
+    for (const [id, entry] of live) {
+      if (entry.keep || entry.frame === selected || detailed(entry.frame)) continue
+      entry.node.remove()
+      live.delete(id)
+    }
+    for (const f of frames) if (!live.has(f.id) && detailed(f)) insert(f)
+    warm()
+    draw(cam)
   }
 
   function select(f) {
     if (selected === f) return
     const previous = selected && live.get(selected.id)
     if (previous) {
-      if (previous.keep) {
+      if (previous.keep || detailed(previous.frame)) {
         previous.node.inert = true
         previous.node.style.zIndex = ''
       } else {
@@ -161,42 +283,58 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       }
     }
     selected = f
-    if (f && !live.has(f.id)) {
-      const node = document.createElement('div')
-      node.style.cssText = `position:absolute;pointer-events:auto;overflow:auto;left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px`
-      const entry = { node, frame: f, keep: false }
-      live.set(f.id, entry)
+    const entry = f && (live.get(f.id) ?? insert(f))
+    if (entry) {
+      entry.node.inert = false
+      entry.node.style.zIndex = '1'
+    }
+    if (entry && !entry.activated) {
+      const { node } = entry
+      entry.activated = true
       // Keep changed frames connected. Detaching them can reset nested scroll
       // containers and reload iframes. Merely visiting a preview costs no cache.
       const retain = () => { entry.keep = true }
       for (const type of ['scroll', 'input', 'click']) node.addEventListener(type, retain, true)
-      node.innerHTML = f.html
-      world.append(node)
       f.mount?.(node)
       for (const iframe of node.querySelectorAll('iframe')) {
         retain()
         iframe.addEventListener('load', () => cam.frame(iframe))
       }
     }
-    if (f) {
-      const { node } = live.get(f.id)
-      node.inert = false
-      node.style.zIndex = '1'
-    }
     draw(cam)
     onSelect?.(f)
   }
   const cam = camera(view, world, {
     min: .0001,
+    onZoomStart: predict,
+    onPanStart(dx, dy) {
+      // Aim one viewport ahead along the gesture, including diagonal drags.
+      const travel = Math.max(Math.abs(dx) / cam.vw, Math.abs(dy) / cam.vh)
+      const x = cam.vw / 2, y = cam.vh / 2
+      predict(cam.toWorld(x + dx / travel, y + dy / travel), x, y, cam.s)
+    },
     press: target => !world.contains(target),
-    onMove(c) { draw(c); onMove?.(c) },
-    onRest(c) {
-      // Never replace an edited design with its initial preview in plain sight.
-      const f = selected
-      if (f && (c.x + f.x * c.s >= c.vw || c.y + f.y * c.s >= c.vh ||
-        c.x + (f.x + f.width) * c.s <= 0 || c.y + (f.y + f.height) * c.s <= 0)) select()
+    onMove(c) {
+      clearTimeout(hoverTimer)
+      warming?.abort()
+      draw(c)
+      onMove?.(c)
+    },
+    onRest() {
+      if (selected && !visible(selected)) select()
+      detail()
     },
   })
+  // At overview scale the pointer is a better hint than the board centre.
+  view.addEventListener('pointermove', e => {
+    clearTimeout(hoverTimer)
+    if (e.buttons || e.pointerType === 'touch' || cam.s >= .75 || cam.moving) return
+    hoverTimer = setTimeout(() => {
+      const rect = view.getBoundingClientRect()
+      warm(cam.toWorld(e.clientX - rect.left, e.clientY - rect.top))
+    }, 180)
+  }, events)
+  view.addEventListener('pointerleave', () => clearTimeout(hoverTimer), events)
   function focus(f) {
     view.focus({ preventScroll: true })
     select(f)
@@ -219,7 +357,7 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     view.focus({ preventScroll: true })
     select()
   }, events)
-  const resize = new ResizeObserver(() => { cam.measure(); draw(cam) })
+  const resize = new ResizeObserver(() => { cam.measure(); detail() })
   resize.observe(view)
   const fit = () => ({ x: width / 2, y: height / 2, s: .9 * Math.min(cam.vw / width, cam.vh / height) })
   const initial = fit()
@@ -227,6 +365,9 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
   return {
     cam, focus, fit,
     update(next) {
+      warming?.abort()
+      for (const texture of sharp.values()) screen.free(texture)
+      sharp.clear()
       const byId = new Map(next.frames.map(f => [f.id, f]))
       for (const [id, entry] of live) {
         const f = byId.get(id), old = entry.frame
@@ -249,9 +390,13 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       if (selected && live.has(selected.id)) selected = byId.get(selected.id)
       else if (selected) select(byId.get(selected.id))
       cam.measure()
-      draw(cam)
+      detail()
     },
     destroy() {
+      clearTimeout(hoverTimer)
+      warming?.abort()
+      sharp.clear()
+      textures.clear()
       stop.abort()
       resize.disconnect()
       cam.destroy()
