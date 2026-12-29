@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panache</title>
+<link rel="stylesheet" href="./src/camera.css">
+<link rel="stylesheet" href="./examples/demo.css">
+<nav><strong><img src="docs/wordmark.svg" alt="Panache"></strong><a href="examples/">Mixed frames</a><a href="benchmarks/">Benchmark</a></nav>
+<main aria-label="Type specimens" tabindex="0"></main>
+<footer>Drag to pan · Pinch to zoom · Choose a print, then try Italic · Esc to leave</footer>
+<script type="module">
+  import { prepare, board } from './src/board.js'
+
+  const prints = [
+    ['Aa', 'Georgia', '#f8f5eb', '#201d1b'],
+    ['Bb', 'Arial', '#ea4824', '#191916'],
+    ['Cc', 'Courier New', '#1c2321', '#f6f4ea'],
+  ]
+
+  const frames = prints.map(([letters, font, paper, ink], i) => ({
+    id: font, x: i * 368, y: 0, width: 340, height: 440,
+    html: `<article style="background:${paper};color:${ink};height:100%;display:grid;
+              grid-template-rows:auto 1fr auto;padding:26px;box-sizing:border-box;font:16px Arial">
+             <span>${font}</span>
+             <div style="place-self:center;font:190px '${font}';letter-spacing:-12px">${letters}</div>
+             <button style="justify-self:start;background:none;border:1px solid;color:inherit;
+                       border-radius:24px;padding:9px 18px;font:inherit;cursor:pointer">Italic</button>
+           </article>`,
+    mount(node) {
+      const sample = node.querySelector('article div')
+      const button = node.querySelector('button')
+      button.onclick = () => {
+        const italic = sample.style.fontStyle !== 'italic'
+        sample.style.fontStyle = italic ? 'italic' : 'normal'
+        button.textContent = italic ? 'Regular' : 'Italic'
+      }
+    },
+  }))
+
+  const menu = document.createElement('select')
+  menu.setAttribute('aria-label', 'Focus a print')
+  menu.add(new Option('All prints'))
+  for (const frame of frames) menu.add(new Option(frame.id))
+  document.querySelector('nav').append(menu)
+  const canvas = board(document.querySelector('main'), await prepare(frames), {
+    onSelect(frame) { menu.selectedIndex = frames.indexOf(frame) + 1 },
+  })
+  menu.onchange = () => {
+    const frame = frames[menu.selectedIndex - 1]
+    if (frame) canvas.focus(frame)
+    else canvas.cam.glide(canvas.fit())
+  }
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      menu.selectedIndex = 0
+      canvas.cam.glide(canvas.fit())
+    }
+  })
+</script>
+</html>

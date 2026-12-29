@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmark · Panache</title>
+<link rel="stylesheet" href="../src/camera.css">
+<link rel="stylesheet" href="../examples/demo.css">
+<nav><strong><a href="../"><img src="../docs/wordmark.svg" alt="Panache"></a></strong><a href="../examples/">Mixed frames</a><button disabled>Run benchmark</button></nav>
+<main inert></main>
+<footer role="status">Preparing 1,000 frames…</footer>
+<script type="module">
+  import { board, prepare } from '../src/board.js'
+  import { designs } from '../examples/frames.js'
+
+  const view = document.querySelector('main')
+  const status = document.querySelector('footer')
+  const button = document.querySelector('button')
+  const frames = Array.from({ length: 1000 }, (_, id) => {
+    const design = designs[id % designs.length]
+    const group = Math.floor(id / designs.length)
+    return { ...design, id, x: design.x + group % 12 * 1070, y: Math.floor(group / 12) * 396 }
+  })
+  let renderer, canvas
+  try {
+    canvas = board(view, await prepare(frames), { onRenderer(name) { renderer = name } })
+    status.textContent = '1,000 previews · 3 designs · Keep this tab visible for 7 seconds.'
+    button.disabled = false
+  } catch (error) { status.textContent = error.message }
+
+  button.onclick = async () => {
+    button.disabled = true
+    status.textContent = 'Measuring pan and zoom…'
+    const { cam } = canvas
+    const fit = canvas.fit()
+    const startRenderer = renderer
+    const tick = () => new Promise(requestAnimationFrame)
+    let interrupted = false
+    const abort = () => { interrupted = true }
+    document.addEventListener('visibilitychange', abort)
+    window.addEventListener('resize', abort)
+    const gaps = []
+    // Warm the overview and close-up textures before timing the same route.
+    for (const duration of [1000, 6000]) {
+      const start = await tick()
+      let now = start
+      while (now - start < duration && !interrupted) {
+        const t = (now - start) / duration
+        const scale = fit.s ** Math.cos(Math.PI * t) ** 2
+        cam.place(scale, fit.x + 2400 * Math.sin(2 * Math.PI * t), fit.y)
+        const next = await tick()
+        if (duration === 6000) gaps.push(next - now)
+        now = next
+      }
+    }
+    document.removeEventListener('visibilitychange', abort)
+    window.removeEventListener('resize', abort)
+    cam.place(fit.s, fit.x, fit.y)
+    button.disabled = false
+    if (interrupted || startRenderer !== renderer) {
+      status.textContent = 'Test interrupted. Keep the window size and tab unchanged and try again.'
+      return
+    }
+    gaps.sort((a, b) => a - b)
+    const fps = 1000 * gaps.length / gaps.reduce((a, b) => a + b)
+    const p95 = gaps[Math.ceil(.95 * gaps.length) - 1]
+    status.textContent = `${renderer} · 1,000 previews · ${cam.vw} × ${cam.vh} @ ${devicePixelRatio}× · ${fps.toFixed(1)} fps · p95 ${p95.toFixed(1)} ms · worst ${gaps.at(-1).toFixed(1)} ms · ${gaps.filter(g => g > 20).length}/${gaps.length} over 20 ms`
+  }
+</script>
+</html>

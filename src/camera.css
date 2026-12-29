@@ -1,0 +1,17 @@
+/* The shared camera's own rules (cam- prefix; camera.js). */
+
+/* The window onto the canvas: nothing inside it can change the page around it. It needs a size of its own (here:
+   whatever the artifact gives it), since its content no longer gives it one.
+   overflow is clip, not hidden: hidden leaves a box the browser can scroll, and every move of the world changes how
+   far it could scroll, which rebuilds the page's layer list each frame (250 ms a frame against 17, measured). */
+.cam-view { overflow: clip; contain: strict; touch-action: none; -webkit-user-select: none; user-select: none; }
+.cam-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* The sheet over the world while the camera moves. It always takes the pointer, and is moved over the window or far
+   off to the side (camera.js). An artifact's own overlays inside the view sit above it. */
+.cam-sheet { position: absolute; inset: 0; z-index: 4; }
+.cam-sheet.is-grab { cursor: grab; }
+/* The ring around what a press has entered, so its wheel scrolls it (camera.js, the scroll option): four bars, each
+   this one box, placed and stretched by its transform. They take no pointer. */
+.cam-ring { position: absolute; left: 0; top: 0; z-index: 4; width: 100px; height: 100px; transform-origin: 0 0; pointer-events: none; background: var(--cam-ring, #1463ff); }
+/* The element that holds the pointer during a drag. It has no size and never changes. */
+.cam-grip { position: fixed; left: 0; top: 0; width: 0; height: 0; cursor: grabbing; }
