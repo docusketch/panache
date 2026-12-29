@@ -34,6 +34,29 @@ All pacing metrics cover motion only. Holds are excluded unless a stall delays t
 
 The results also chart every frame gap over the tour and break down the longest pause by part of the tour. Timings come from animation frame callbacks, which don't prove the GPU presented every frame. Compare runs at the same window size, refresh rate and pixel ratio.
 
+## Canvas 2D kept every frame on an M4 Pro
+
+Four runs on an Apple M4 Pro in Chrome 159, December 29, 2026, at 2,506 × 1,439 CSS pixels, 2× and 70 Hz, in three different orders. Ranges span the lowest and highest run. Counts are totals over all four runs.
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D |
+| --- | ---: | ---: | ---: |
+| Average FPS ↑ | 17.6–19.3 | 33.3–35.6 | **70.0** |
+| Frames on time ↑ | 3.6–3.9% | 83.2–87.0% | **100.0%** |
+| Missed display frames ↓ | 3,565 / 4,843 | 2,522 / 5,024 | **0 / 4,806** |
+| Median gap (ms) ↓ | 43.0–57.1 | **14.3** | **14.3** |
+| 95th percentile gap (ms) ↓ | 99.9–100.0 | 114.2–128.6 | **15.2** |
+| 99th percentile gap (ms) ↓ | 100.9–114.2 | 272.3–300.0 | **15.3** |
+| Longest pause (ms) ↓ | 101.0–157.4 | 458.1–614.3 | **15.3–15.4** |
+| Gaps over 50 ms ↓ | 633 | 228 | **0** |
+| Long animation frames ↓ | 44 (longest 94 ms) | 44 (longest 156 ms) | **0** |
+| Setup (ms) ↓ | 927–1,093 | 977–1,058 | 2,739–2,764 |
+| Preview generation (ms) | – | – | 2,713–2,739 |
+| Elements at overview | 55,550 | 55,550 | – |
+| Fewest mounted frames | – | 55 | – |
+| Live HTML mounts per tour | – | – | 92 (29 at once) |
+
+Canvas 2D drew a new frame on every refresh during motion, with no pause over 15.4 ms in any run. Raw HTML missed about three of every four refreshes and spent 43–57 ms on a typical frame. Virtualization kept most frames on time, but stalled for 458–614 ms while it reattached groups. Results barely changed with order: the runs differed by at most 1.7 fps for raw HTML and 2.3 fps for virtualized HTML. The display ran at 70 Hz, so these runs show no Canvas 2D headroom beyond 70 fps. A run at 120 Hz would show whether it has more.
+
 ## First results in a Linux orb
 
 Two runs on December 29, 2026, in a two-vCPU Linux orb with headless Chrome 159 at 1,020 × 839, 2× and 60 Hz. Treat these as a check of the method, not of a Mac. The same mode moved by up to 14 fps depending on its place in the order, so compare several runs.

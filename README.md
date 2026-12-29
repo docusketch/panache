@@ -20,6 +20,29 @@ Panache is very opinionated about performance but agnostic about most everything
 
 [The benchmark](benchmarks/) plays one 21-second trackpad tour of 762 distinct designs: long, fast pans with reversals, pinches from the whole board to reading size and back, and live HTML taking over from previews. It runs raw HTML, virtualized HTML and Panache's Canvas 2D on the same route in random order, then reports missed display frames, pauses and main-thread stalls. See [how it works and how to run it](docs/research.md#run-the-benchmark).
 
+### Results on an M4 Pro
+
+Four runs on an Apple M4 Pro in Chrome 159, December 29, 2026, at 2,506 × 1,439 CSS pixels, 2× and 70 Hz, in three different orders. Ranges span the lowest and highest run. Counts are totals over all four runs. ↑ Higher is better. ↓ Lower is better. **Bold** marks the best result in each row, including ties.
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D |
+| --- | ---: | ---: | ---: |
+| Average FPS ↑ | 17.6–19.3 | 33.3–35.6 | **70.0** |
+| Frames on time ↑ | 3.6–3.9% | 83.2–87.0% | **100.0%** |
+| Missed display frames ↓ | 3,565 / 4,843 | 2,522 / 5,024 | **0 / 4,806** |
+| Median gap (ms) ↓ | 43.0–57.1 | **14.3** | **14.3** |
+| 95th percentile gap (ms) ↓ | 99.9–100.0 | 114.2–128.6 | **15.2** |
+| 99th percentile gap (ms) ↓ | 100.9–114.2 | 272.3–300.0 | **15.3** |
+| Longest pause (ms) ↓ | 101.0–157.4 | 458.1–614.3 | **15.3–15.4** |
+| Gaps over 50 ms ↓ | 633 | 228 | **0** |
+| Long animation frames ↓ | 44 (longest 94 ms) | 44 (longest 156 ms) | **0** |
+| Setup (ms) ↓ | 927–1,093 | 977–1,058 | 2,739–2,764 |
+| Preview generation (ms) | – | – | 2,713–2,739 |
+| Elements at overview | 55,550 | 55,550 | – |
+| Fewest mounted frames | – | 55 | – |
+| Live HTML mounts per tour | – | – | 92 (29 at once) |
+
+Canvas 2D drew a new frame on every 70 Hz refresh during motion in all four runs. At this refresh rate the benchmark can't show how much headroom it has left.
+
 ### Earlier results
 
 These tables come from the retired four-way suite on an M4 Pro (December 29, 2026): a six-second sweep on separate boards, with WebGL 2 as a fourth renderer. They aren't comparable with the current benchmark.
