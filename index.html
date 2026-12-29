@@ -50,8 +50,8 @@
     if (frame) canvas.focus(frame)
     else canvas.cam.glide(canvas.fit())
   }
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
+  document.querySelector('main').addEventListener('keydown', event => {
+    if (!event.defaultPrevented && event.key === 'Escape') {
       menu.selectedIndex = 0
       canvas.cam.glide(canvas.fit())
     }

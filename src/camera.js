@@ -68,7 +68,10 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
   const c = { x: 0, y: 0, s: 1 }
   let vw = 0, vh = 0, rl = 0, rt = 0, W = 0, H = 0, dpr = 1
 
+  const hadViewClass = view.classList.contains('cam-view')
+  const hadTabIndex = view.hasAttribute('tabindex')
   view.classList.add('cam-view')
+  if (!hadTabIndex) view.tabIndex = -1
   world.classList.add('cam-world')
   const lift = direct(world)
   world.style.willChange = 'transform'
@@ -382,6 +385,8 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
       leave()
     }
     if (!drags) return
+    // Pointer capture prevents the browser's normal focus transfer on the background.
+    if (!f && !world.contains(e.target)) view.focus({ preventScroll: true })
     const deferred = drags === 'defer'
     e.preventDefault()
     const doc = e.target.ownerDocument, cap = deferred ? e.target : doc === document ? grip : doc.documentElement
@@ -483,22 +488,25 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
 
   // ---- Keys: Space to drag anywhere, the arrows to pan ----
 
-  addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || e.repeat || e.target.closest?.('input, select, textarea, button, a, [contenteditable]')) return
+  view.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.code !== 'Space' || e.target.closest?.('input, select, textarea, button, a, [contenteditable]')) return
+    e.preventDefault()
+    if (e.repeat) return
     space = true
     sheet.classList.add('is-grab')
     sheetSet(true)
-    e.preventDefault()
   }, on)
   // Escape leaves what was entered.
-  const escape = (e) => { if (e.key === 'Escape') leave() }
-  addEventListener('keydown', escape, on)
-  addEventListener('keyup', (e) => {
-    if (e.code !== 'Space') return
+  const escape = (e) => { if (!e.defaultPrevented && e.key === 'Escape') leave() }
+  view.addEventListener('keydown', escape, on)
+  const releaseSpace = () => {
+    if (!space) return
     space = false
     sheet.classList.remove('is-grab')
     if (!raf) lower()
-  }, on)
+  }
+  addEventListener('keyup', (e) => { if (e.code === 'Space') releaseSpace() }, on)
+  addEventListener('blur', releaseSpace, on)
   view.addEventListener('keydown', (e) => {
     if (e.target !== view || e.metaKey || e.ctrlKey || e.altKey) return
     const d = {
@@ -598,6 +606,8 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
       for (const t of [restTimer, sheetTimer, sharpTimer]) clearTimeout(t)
       lift.cancel(); sheetLift.cancel(); barLifts.forEach((a) => a.cancel())
       sheet.remove(); grip.remove(); bars.forEach((el) => el.remove())
+      if (!hadViewClass) view.classList.remove('cam-view')
+      if (!hadTabIndex && view.tabIndex === -1) view.removeAttribute('tabindex')
     },
   }
   measure()

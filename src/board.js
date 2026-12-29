@@ -198,6 +198,7 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     },
   })
   function focus(f) {
+    view.focus({ preventScroll: true })
     select(f)
     cam.glide({ x: f.x + f.width / 2, y: f.y + f.height / 2, s: Math.min(1.5, .83 * cam.vw / f.width, .8 * cam.vh / f.height) })
   }
@@ -213,7 +214,11 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     if (f) focus(f)
     else select()
   }, events)
-  window.addEventListener('keydown', e => { if (e.key === 'Escape') select() }, events)
+  view.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.key !== 'Escape' || !selected) return
+    view.focus({ preventScroll: true })
+    select()
+  }, events)
   const resize = new ResizeObserver(() => { cam.measure(); draw(cam) })
   resize.observe(view)
   const fit = () => ({ x: width / 2, y: height / 2, s: .9 * Math.min(cam.vw / width, cam.vh / height) })
