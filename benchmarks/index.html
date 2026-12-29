@@ -5,65 +5,287 @@
 <title>Benchmark · Panache</title>
 <link rel="stylesheet" href="../src/camera.css">
 <link rel="stylesheet" href="../examples/demo.css">
-<nav><strong><a href="../"><img src="../docs/wordmark.svg" alt="Panache"></a></strong><a href="../examples/">Mixed frames</a><button disabled>Run benchmark</button></nav>
-<main inert></main>
-<footer role="status">Preparing 1,000 frames…</footer>
+<style>
+  /* Results sit beside the board, never over it, so nothing is composited above the canvas while it moves. */
+  body { grid-template-columns: minmax(0, 1fr) auto; }
+  nav, footer { grid-column: 1 / -1; }
+  nav label { display: contents; }
+  #results { width: 360px; overflow: auto; box-sizing: border-box; background: #F4F3EA; padding: 16px 20px; }
+  #results:not([open]) { width: auto; }
+  #results summary { cursor: pointer; font-weight: 600; }
+  #results p { margin: 12px 0; }
+  #results article { padding: 12px 0; border-top: 1px solid #1c201e1a; font-variant-numeric: tabular-nums; }
+  #results article header { display: flex; justify-content: space-between; align-items: baseline; }
+  #results article header b { font-size: 26px; }
+  #results small, #results .note { display: block; color: #494b4a; font-size: 12px; }
+  #results dl { display: grid; grid-template-columns: repeat(4, auto); gap: 2px 12px; margin: 8px 0; font-size: 13px; }
+  #results dt { color: #494b4a; font-size: 11px; }
+  #results dd { margin: 0; grid-row: 2; }
+  #results svg { display: block; width: 100%; height: 40px; }
+  .panache { color: #c8391b; }
+  .live { color: #1f5f8b; }
+  #results .actions { display: flex; gap: 10px; align-items: center; }
+  #results .actions button { background: #1c201e; color: white; font: inherit; border: 0; border-radius: 24px; padding: 7px 14px; cursor: pointer; }
+  @media (max-width: 900px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; }
+    #results, #results:not([open]) { width: auto; max-height: 38dvh; }
+  }
+</style>
+<nav>
+  <strong><a href="../"><img src="../docs/wordmark.svg" alt="Panache"></a></strong>
+  <a href="../examples/">Mixed frames</a>
+  <label><span hidden>Scene</span><select id="scene" aria-label="Scene"></select></label>
+  <label><span hidden>Renderer</span><select id="mode" aria-label="Rendering">
+    <option value="panache">Panache</option><option value="live">Live HTML</option></select></label>
+  <button id="random" disabled>Random design</button>
+  <button id="fit" disabled>Fit all</button>
+  <button id="run" disabled>Run comparison</button>
+</nav>
+<main aria-label="Benchmark board" tabindex="0"></main>
+<details id="results" open>
+  <summary>Results</summary>
+  <p id="lead">Run the comparison to time Panache and live HTML on the same frames, camera and route.</p>
+  <div class="actions"><button id="copy" hidden>Copy results</button><span class="note" id="copied" role="status"></span></div>
+  <div id="runs"></div>
+  <p class="note">Each pass resets the board, warms up for 1 second, then pans and zooms for 6 seconds. The charts show gaps between animation callbacks, capped at 100 ms. The dashed line marks 20 ms.</p>
+</details>
+<footer role="status">Preparing…</footer>
 <script type="module">
   import { board, prepare } from '../src/board.js'
+  import { camera } from '../src/camera.js'
   import { designs } from '../examples/frames.js'
+  import { distinct, mount } from './designs.js'
+
+  // ?scene=repeated&mode=live&count=400&seed=1&renderer=2d&autorun=1 pick the board and run without a click.
+  // Results stay in window.panacheBench for scripted runs.
+  const params = new URLSearchParams(location.search)
+  const count = Math.min(1000, Math.max(1, Math.floor(+params.get('count') || 400)))
+  const seed = Number.parseInt(params.get('seed'), 10) || 1
+  const renderer = params.get('renderer') === '2d' ? '2d' : 'webgl'
+  const scenes = {
+    distinct: {
+      label: `${count.toLocaleString()} distinct designs`,
+      frames: () => distinct(count, seed).map(f => ({ ...f, mount })),
+    },
+    repeated: {
+      label: '1,000 repeated placements',
+      frames: () => Array.from({ length: 1000 }, (_, id) => {
+        const design = designs[id % designs.length]
+        const group = Math.floor(id / designs.length)
+        return { ...design, id, x: design.x + group % 12 * 1070, y: Math.floor(group / 12) * 396 }
+      }),
+    },
+  }
+  const modes = { panache: 'Panache', live: 'Live HTML' }
 
   const view = document.querySelector('main')
   const status = document.querySelector('footer')
-  const button = document.querySelector('button')
-  const frames = Array.from({ length: 1000 }, (_, id) => {
-    const design = designs[id % designs.length]
-    const group = Math.floor(id / designs.length)
-    return { ...design, id, x: design.x + group % 12 * 1070, y: Math.floor(group / 12) * 396 }
-  })
-  let renderer, canvas
-  try {
-    canvas = board(view, await prepare(frames), { onRenderer(name) { renderer = name } })
-    status.textContent = '1,000 previews · 3 designs · Keep this tab visible for 7 seconds.'
-    button.disabled = false
-  } catch (error) { status.textContent = error.message }
+  const $ = id => document.getElementById(id)
+  const controls = ['scene', 'mode', 'random', 'fit', 'run'].map($)
+  for (const [key, { label }] of Object.entries(scenes)) $('scene').add(new Option(label, key))
+  if (Object.hasOwn(scenes, params.get('scene'))) $('scene').value = params.get('scene')
+  if (Object.hasOwn(modes, params.get('mode'))) $('mode').value = params.get('mode')
+  const tick = () => new Promise(requestAnimationFrame)
+  // Name the GPU in every result: a software rasterizer changes the outcome.
+  const gpu = (() => {
+    const gl = document.createElement('canvas').getContext('webgl2') ?? document.createElement('canvas').getContext('webgl')
+    const name = gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    return name || 'unknown GPU'
+  })()
+  const software = gpu.match(/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i)?.[0]
+  const ms = n => n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`
 
-  button.onclick = async () => {
-    button.disabled = true
-    status.textContent = 'Measuring pan and zoom…'
-    const { cam } = canvas
-    const fit = canvas.fit()
-    const startRenderer = renderer
-    const tick = () => new Promise(requestAnimationFrame)
+  // The conventional baseline: every frame is live DOM inside the same camera, so only rendering differs.
+  function live(view, frames) {
+    const width = Math.max(...frames.map(f => f.x + f.width)), height = Math.max(...frames.map(f => f.y + f.height))
+    const world = document.createElement('div')
+    world.style.cssText = `width:${width}px;height:${height}px`
+    world.innerHTML = frames.map(f => `<div style="position:absolute;overflow:auto;left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px">${f.html}</div>`).join('')
+    view.append(world)
+    frames.forEach((f, i) => f.mount?.(world.children[i]))
+    const cam = camera(view, world, { min: .0001, press: t => !t.closest('textarea,input,button,select,label') })
+    const resize = new ResizeObserver(() => cam.measure())
+    resize.observe(view)
+    const fit = () => ({ x: width / 2, y: height / 2, s: .9 * Math.min(cam.vw / width, cam.vh / height) })
+    const initial = fit()
+    cam.place(initial.s, initial.x, initial.y)
+    return {
+      cam, fit, world,
+      focus: f => cam.glide({ x: f.x + f.width / 2, y: f.y + f.height / 2, s: Math.min(1.5, .83 * cam.vw / f.width, .8 * cam.vh / f.height) }),
+      destroy() { resize.disconnect(); cam.destroy(); world.remove() },
+    }
+  }
+
+  let current, building = Promise.resolve()
+  async function build(sceneKey, mode) {
+    current?.canvas.destroy()
+    view.replaceChildren()
+    current = null
+    const frames = scenes[sceneKey].frames()
+    const distinctCount = new Set(frames.map(f => f.html)).size
+    status.textContent = mode === 'panache' ? `Rendering ${distinctCount.toLocaleString()} previews…` : `Building ${frames.length.toLocaleString()} live frames…`
+    await tick()
+    const entry = { sceneKey, mode, frames, distinctCount, renderer: mode === 'live' ? 'dom' : renderer }
+    const start = performance.now()
+    if (mode === 'panache') {
+      const scene = await prepare(frames)
+      entry.previews = performance.now() - start
+      entry.canvas = board(view, scene, { renderer, onRenderer(name) { entry.renderer = name } })
+    } else {
+      entry.canvas = live(view, frames)
+      document.body.offsetHeight // Lay out every frame inside the timed setup.
+    }
+    await tick(); await tick()
+    entry.setup = performance.now() - start
+    current = entry
+    describe()
+    return entry
+  }
+
+  function describe() {
+    const { sceneKey, mode, distinctCount, previews, setup, renderer, canvas } = current
+    const what = scenes[sceneKey].label
+    status.textContent = mode === 'panache'
+      ? `${what} · ${distinctCount.toLocaleString()} previews in ${ms(previews)} · ${renderer === 'webgl' ? 'WebGL 2' : 'Canvas 2D'} · Click a design to make it live`
+      : `${what} · all live · ${canvas.world.querySelectorAll('*').length.toLocaleString()} elements · ready in ${ms(setup)}`
+  }
+
+  function rebuild() {
+    controls.forEach(c => c.disabled = true)
+    building = building.then(() => build($('scene').value, $('mode').value)).catch(error => { status.textContent = error.message })
+      .finally(() => controls.forEach(c => c.disabled = false))
+    return building
+  }
+
+  // The route from the original benchmark: overview → 100% → overview while sweeping 2,400 px sideways.
+  async function measure(entry) {
+    const { cam } = entry.canvas, fit = entry.canvas.fit(), startRenderer = entry.renderer, { vw: width, vh: height } = cam
     let interrupted = false
     const abort = () => { interrupted = true }
     document.addEventListener('visibilitychange', abort)
     window.addEventListener('resize', abort)
-    const gaps = []
-    // Warm the overview and close-up textures before timing the same route.
-    for (const duration of [1000, 6000]) {
+    const warm = [], gaps = []
+    for (const [duration, into] of [[1000, warm], [6000, gaps]]) {
       const start = await tick()
       let now = start
       while (now - start < duration && !interrupted) {
         const t = (now - start) / duration
-        const scale = fit.s ** Math.cos(Math.PI * t) ** 2
-        cam.place(scale, fit.x + 2400 * Math.sin(2 * Math.PI * t), fit.y)
+        cam.place(fit.s ** Math.cos(Math.PI * t) ** 2, fit.x + 2400 * Math.sin(2 * Math.PI * t), fit.y)
         const next = await tick()
-        if (duration === 6000) gaps.push(next - now)
+        into.push(next - now)
         now = next
       }
     }
     document.removeEventListener('visibilitychange', abort)
     window.removeEventListener('resize', abort)
     cam.place(fit.s, fit.x, fit.y)
-    button.disabled = false
-    if (interrupted || startRenderer !== renderer) {
-      status.textContent = 'Test interrupted. Keep the window size and tab unchanged and try again.'
+    if (interrupted || startRenderer !== entry.renderer || cam.vw !== width || cam.vh !== height) return null
+    const sorted = gaps.toSorted((a, b) => a - b)
+    return {
+      scene: scenes[entry.sceneKey].label, mode: entry.mode, renderer: entry.renderer,
+      frames: entry.frames.length, distinct: entry.distinctCount, setup: entry.setup, previews: entry.previews ?? null,
+      fps: 1000 * gaps.length / gaps.reduce((a, b) => a + b),
+      p50: sorted[Math.ceil(.5 * sorted.length) - 1], p95: sorted[Math.ceil(.95 * sorted.length) - 1], worst: sorted.at(-1),
+      over20: gaps.filter(g => g > 20).length, samples: gaps.length, warmWorst: Math.max(...warm),
+      viewport: `${cam.vw} × ${cam.vh}`, dpr: devicePixelRatio, gaps,
+    }
+  }
+
+  const results = []
+  async function compare() {
+    controls.forEach(c => c.disabled = true)
+    $('copied').textContent = ''
+    $('results').querySelector('textarea')?.remove()
+    view.inert = true
+    $('lead').textContent = 'Measuring… keep this tab visible and the window size unchanged.'
+    const sceneKey = $('scene').value, keep = $('mode').value
+    const order = [keep === 'panache' ? 'live' : 'panache', keep]
+    const run = []
+    try {
+      for (const mode of order) {
+        const entry = await build(sceneKey, mode)
+        status.textContent = `Measuring ${modes[mode]} on ${scenes[sceneKey].label}…`
+        const result = await measure(entry)
+        if (!result) { run.length = 0; break }
+        run.push(result)
+        describe()
+      }
+      if (current.mode !== keep) await build(sceneKey, keep)
+    } catch (error) { status.textContent = error.message }
+    view.inert = false
+    controls.forEach(c => c.disabled = false)
+    if (run.length < 2 || run[0].viewport !== run[1].viewport || run[0].dpr !== run[1].dpr) {
+      $('lead').textContent = 'Test interrupted. Keep the window size and tab unchanged and try again.'
       return
     }
-    gaps.sort((a, b) => a - b)
-    const fps = 1000 * gaps.length / gaps.reduce((a, b) => a + b)
-    const p95 = gaps[Math.ceil(.95 * gaps.length) - 1]
-    status.textContent = `${renderer} · 1,000 previews · ${cam.vw} × ${cam.vh} @ ${devicePixelRatio}× · ${fps.toFixed(1)} fps · p95 ${p95.toFixed(1)} ms · worst ${gaps.at(-1).toFixed(1)} ms · ${gaps.filter(g => g > 20).length}/${gaps.length} over 20 ms`
+    results.unshift(...run.toSorted((a, b) => a.mode.localeCompare(b.mode)))
+    render(run)
+  }
+
+  function trace(gaps) {
+    let t = 0
+    const total = gaps.reduce((a, b) => a + b), y = g => (39 - Math.min(g, 100) / 100 * 37).toFixed(1)
+    const points = gaps.map(g => `${((t += g) / total * 320).toFixed(1)},${y(g)}`).join(' ')
+    return `<svg viewBox="0 0 320 40" preserveAspectRatio="none" role="img" aria-label="Gaps between animation callbacks over the timed route">
+      <line x1="0" x2="320" y1="${y(20)}" y2="${y(20)}" stroke="#1c201e" stroke-opacity=".3" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+      <polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`
+  }
+
+  function render(latest) {
+    const [p, l] = ['panache', 'live'].map(m => latest.find(r => r.mode === m))
+    $('lead').innerHTML = `Longest pause on ${p.scene}: <b class="panache">${ms(p.worst)} with Panache</b> and <b class="live">${ms(l.worst)} with live HTML</b>.
+      ${software && p.renderer === 'webgl' ? `<small>Software WebGL (${software}). Results will differ on a hardware GPU.</small>` : ''}`
+    $('copy').hidden = false
+    $('runs').innerHTML = results.map(r => `<article class="${r.mode}">
+      <header><span><strong>${modes[r.mode]}</strong> · ${r.mode === 'panache' ? (r.renderer === 'webgl' ? 'WebGL 2' : 'Canvas 2D') : 'DOM'}</span><b>${r.fps.toFixed(1)} fps</b></header>
+      <small>${r.scene} · ${r.viewport} @ ${r.dpr}×</small>
+      <dl><dt>Setup</dt><dd>${ms(r.setup)}</dd><dt>p95 gap</dt><dd>${r.p95.toFixed(1)} ms</dd>
+        <dt>Worst gap</dt><dd>${r.worst.toFixed(1)} ms</dd><dt>Over 20 ms</dt><dd>${r.over20} / ${r.samples}</dd></dl>
+      ${r.previews == null ? '' : `<small>Setup includes ${ms(r.previews)} rendering ${r.distinct.toLocaleString()} previews.</small>`}
+      ${trace(r.gaps)}</article>`).join('')
+  }
+
+  function markdown() {
+    const head = [`Panache benchmark · ${new Date().toISOString().slice(0, 10)} · seed ${seed}`,
+      navigator.userAgent, `GPU: ${gpu}`, '1 s warm-up + 6 s timed route', '',
+      '| Scene | Rendering | Viewport | Setup ms | Previews ms | fps | p50 ms | p95 ms | Worst ms | Gaps > 20 ms | Warm-up worst ms |',
+      '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
+    const rows = results.map(r => `| ${r.scene} | ${modes[r.mode]} (${r.renderer}) | ${r.viewport} @ ${r.dpr}× | ${r.setup.toFixed(0)} | ${r.previews == null ? '–' : r.previews.toFixed(0)} | ${r.fps.toFixed(1)} | ${r.p50.toFixed(1)} | ${r.p95.toFixed(1)} | ${r.worst.toFixed(1)} | ${r.over20} / ${r.samples} | ${r.warmWorst.toFixed(1)} |`)
+    return [...head, ...rows].join('\n')
+  }
+
+  $('copy').onclick = async () => {
+    $('results').querySelector('textarea')?.remove()
+    const text = markdown()
+    try {
+      await navigator.clipboard.writeText(text)
+      $('copied').textContent = 'Copied as Markdown.'
+    } catch {
+      // Without clipboard access, show the text selected for a manual copy.
+      const area = Object.assign(document.createElement('textarea'), { value: text, readOnly: true, rows: 8 })
+      area.style.cssText = 'width:100%;box-sizing:border-box;font:11px monospace'
+      $('runs').before(area)
+      area.select()
+      $('copied').textContent = 'Press Ctrl+C or ⌘C to copy.'
+    }
+  }
+  $('scene').onchange = $('mode').onchange = rebuild
+  $('fit').onclick = () => current?.canvas.cam.glide(current.canvas.fit())
+  $('random').onclick = () => {
+    if (!current) return
+    current.canvas.focus(current.frames[Math.random() * current.frames.length | 0])
+  }
+  $('run').onclick = compare
+  view.addEventListener('keydown', event => {
+    if (!event.defaultPrevented && event.key === 'Escape' && current) current.canvas.cam.glide(current.canvas.fit())
+  })
+
+  window.panacheBench = { results, compare, markdown }
+  await rebuild()
+  if (params.has('autorun')) {
+    await compare()
+    document.body.dataset.done = 'true'
   }
 </script>
 </html>

@@ -21,6 +21,10 @@ We also tried `content-visibility: auto` without snapshots. On an M4 Pro at 2,92
 
 ## Run the included benchmark
 
-Serve the project, open [Benchmark](../benchmarks/index.html) and run it with the tab visible. It warms up for one second and measures six seconds of motion from overview to 100% and back. It repeats three designs across 1,000 positions. It does **not** simulate 1,000 distinct live applications or reproduce the earlier experiments.
+Serve the project, open [Benchmark](../benchmarks/index.html) and select **Run comparison**. Keep the tab visible. The default scene generates 400 distinct designs from 16 layouts. The other scene places three designs 1,000 times, so Panache can reuse previews. Neither scene reproduces the phone experiment above.
+
+Each pass builds a fresh board, discarding any edits. Live HTML mounts every frame. Panache prepares previews and mounts frames on interaction. Setup includes two animation frames after mounting, but some painting may continue into the one-second warm-up. Both passes then use the same camera to pan and zoom from overview to 100% and back over six seconds. The selected mode runs last. Switch modes and repeat to check for an order effect.
+
+Choose **Copy results** to share the table. Append `?renderer=2d` to compare Canvas 2D against live HTML instead. Software WebGL can be slower than either on a machine without GPU acceleration. Inspect previews up close too: the same 24-megapixel budget is shared by all distinct designs.
 
 Compare runs at the same viewport, display refresh rate and pixel ratio. Record the browser and hardware. The 95th percentile is the gap that 95% of callbacks met or beat. The worst gap can reveal a hitch hidden by a high average. These timings don't prove the GPU presented every frame. Watch for text sharpening or controls jumping after motion stops, and test the actual content you plan to ship.
