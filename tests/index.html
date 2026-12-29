@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Panache tests</title>
+<link rel="stylesheet" href="../src/camera.css">
+<style>
+  body { margin: 0; font: 13px ui-monospace, monospace; }
+  #stage { position: fixed; inset: 0; }
+  #log { position: fixed; right: 8px; bottom: 8px; margin: 0; pointer-events: none; }
+</style>
+<div id="stage"></div>
+<pre id="log"></pre>
+<script type="module">
+  import { run } from './harness.js'
+  import './board.test.js'
+  window.testsDone = run(new URLSearchParams(location.search).get('grep') ?? '')
+</script>
+</html>

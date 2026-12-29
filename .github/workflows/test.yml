@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # This repository uses SHA-256 object IDs. actions/checkout handles them from v6.0.3 on;
+      # v4, v5 and v6.0.2 fail to fetch ("couldn't find remote ref" with a 64-character ID).
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The runner needs Node 22 or later for its built-in WebSocket.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Browser tests
+        run: |
+          google-chrome --version
+          node tests/run.mjs
+        env:
+          CHROME: google-chrome
