@@ -18,17 +18,28 @@ Just tell your agent to build your design artifacts with Panache. For example:
 
 Panache is very opinionated about performance but agnostic about most everything else.
 
-We zoomed from 3% to 100% and back over six seconds on a [board of 362 phone designs](docs/research.md), first as plain HTML and then with tiled previews like the ones Panache draws.
+We zoomed from 3% to 100% and back over six seconds on a board of 362 phone designs. Each approach used the same HTML and camera path.
 
-| Canvas types | Avg. FPS | Longest pause | Frames over 20 ms |
+| Rendering | Avg. FPS | Longest pause | Gaps over 20 ms |
 | --- | ---: | ---: | ---: |
-| Raw HTML | 12 | 525 ms | 70 of 70 |
-| Raw HTML, virtualized | 15 | 76 ms | 92 of 93 |
-| Tiled previews, Canvas 2D | 110 | 26 ms | 1 of 661 |
-| **Panache** | **120** | **17 ms** | **0 of 720** |
+| Raw HTML | 24.9 | 71.5 ms | 149 of 150 |
+| Virtualized HTML | 28.1 | 300.0 ms | 77 of 170 |
+| Canvas 2D | 70.0 | 15.3 ms | 0 of 421 |
+| Panache (WebGL 2) | 70.0 | 15.4 ms | 0 of 420 |
 
-One run each in Chrome 159 on an Apple M4 Pro, 1,974 × 1,064 at 2×, on an earlier version of the board.
+Here’s how average FPS changed with the content. Both Panache and its Canvas 2D fallback draw previews. Raw HTML kept up on simpler boards.
 
+| Board | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| 362 phone designs | 24.9 | 28.1 | 70.0 | 70.0 |
+| 400 mixed designs | 69.5 | 69.5 | 70.0 | 70.0 |
+| 400 type specimens | 69.3 | 69.7 | 70.0 | 70.0 |
+| 400 charts | 70.0 | 70.0 | 70.0 | 70.0 |
+| 400 forms | 69.8 | 70.0 | 70.0 | 70.0 |
+| 400 calendars | 14.3 | 14.5 | 70.0 | 70.0 |
+| 1,000 placements of three designs | 70.0 | 62.0 | 70.0 | 70.0 |
+
+One run each in Chrome 159 on an Apple M4 Pro, 2,566 × 1,378 at 2×. FPS measures animation callbacks after warm-up. Setup took 1,306 ms for Panache versus 699 ms for raw HTML on the phone board. [Full results](docs/benchmark-m4-pro.md) · [Run it yourself](docs/research.md#run-the-four-way-comparison)
 
 ## License
 

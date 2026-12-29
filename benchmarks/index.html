@@ -24,35 +24,43 @@
   #results svg { display: block; width: 100%; height: 40px; }
   .panache { color: #c8391b; }
   .live { color: #1f5f8b; }
+  .virtual { color: #655286; }
+  .canvas { color: #206957; }
+  #results button[hidden] { display: none; }
+  #results article header { gap: 6px; }
+  #results article header b { white-space: nowrap; }
+  nav { gap: 10px 16px; }
+  #run { background: #b9391b; }
   #results .actions { display: flex; gap: 10px; align-items: center; }
   #results table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin: 14px 0; }
   #results th, #results td { text-align: right; padding: 5px 0; border-bottom: 1px solid #1c201e1a; }
   #results th:first-child { text-align: left; font-weight: 500; }
   #results .actions button { background: #1c201e; color: white; font: inherit; border: 0; border-radius: 24px; padding: 7px 14px; cursor: pointer; }
   @media (max-width: 900px) {
-    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; }
-    #results, #results:not([open]) { width: auto; max-height: 38dvh; }
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; }
+    #results, #results:not([open]) { width: auto; height: 30dvh; }
+    #results:not([open]) { height: auto; }
+    footer { height: 3em; overflow: auto; padding: 6px; }
   }
 </style>
 <nav>
   <strong><a href="../"><img src="../docs/wordmark.svg" alt="Panache"></a></strong>
   <a href="../examples/">Mixed frames</a>
   <label><span hidden>Scene</span><select id="scene" aria-label="Scene"></select></label>
-  <label><span hidden>Renderer</span><select id="mode" aria-label="Rendering">
-    <option value="panache">Panache</option><option value="live">Raw HTML</option></select></label>
+  <label><span hidden>Renderer</span><select id="mode" aria-label="Rendering"></select></label>
   <button id="random" disabled>Random design</button>
   <button id="fit" disabled>Fit all</button>
-  <button id="run" disabled>Run comparison</button>
+  <button id="run" disabled>Compare all four</button>
 </nav>
 <main aria-label="Benchmark board" tabindex="0"></main>
 <details id="results" open>
   <summary>Results</summary>
-  <p id="lead">Compare Panache and raw HTML on the same route. Run one scene above or all six here. Each run clears your edits.</p>
-  <div class="actions"><button id="suite" disabled>Run all six</button><span class="note" id="progress" role="status">About 2 minutes</span></div>
+  <p id="lead">Compare raw HTML, virtualized HTML, Canvas 2D and Panache on the same board. Each run clears your edits.</p>
+  <div class="actions"><button id="suite" disabled>Run all seven</button><span class="note" id="progress" role="status">About 4 minutes</span></div>
   <div id="summary"></div>
   <div class="actions"><button id="copy" hidden>Copy results</button><span class="note" id="copied" role="status"></span></div>
   <div id="runs"></div>
-  <p class="note">Each pass resets the board, warms up for 1 second, then pans and zooms for 6 seconds. The charts show gaps between animation callbacks, capped at 100 ms. The dashed line marks 20 ms.</p>
+  <p class="note">Each pass settles for 600 ms, warms up for four frames, then pans and zooms for six seconds. Charts show gaps between animation callbacks, capped at 100 ms. The dashed line marks 20 ms.</p>
 </details>
 <footer role="status">Preparing…</footer>
 <script type="module">
@@ -60,18 +68,19 @@
   import { camera } from '../src/camera.js'
   import { designs } from '../examples/frames.js'
   import { distinct, mount } from './designs.js'
+  import { phones } from './phones.js'
 
   // ?scene=repeated&mode=live&count=400&seed=1&renderer=2d&autorun=1 pick the board and run without a click.
   // Results stay in window.panacheBench for scripted runs.
   const params = new URLSearchParams(location.search)
   const count = Math.min(1000, Math.max(1, Math.floor(+params.get('count') || 400)))
   const seed = Number.parseInt(params.get('seed'), 10) || 1
-  const renderer = params.get('renderer') === '2d' ? '2d' : 'webgl'
   const scene = (name, layouts) => ({
     name, label: `${count.toLocaleString()} ${name.toLowerCase()}`,
     frames: () => distinct(count, seed, layouts).map(f => ({ ...f, mount })),
   })
   const scenes = {
+    phones: { name: 'Phones', label: '362 phone designs', frames: phones },
     distinct: scene('Mixed designs'),
     type: scene('Type specimens', ['specimen', 'poster']),
     charts: scene('Charts', ['bars', 'line']),
@@ -87,7 +96,7 @@
       }),
     },
   }
-  const modes = { panache: 'Panache', live: 'Raw HTML' }
+  const modes = { live: 'Raw HTML', virtual: 'Virtualized HTML', canvas: 'Canvas 2D', panache: 'Panache' }
 
   const view = document.querySelector('main')
   const status = document.querySelector('footer')
@@ -95,7 +104,8 @@
   const controls = ['scene', 'mode', 'random', 'fit', 'run'].map($)
   for (const [key, { label }] of Object.entries(scenes)) $('scene').add(new Option(label, key))
   if (Object.hasOwn(scenes, params.get('scene'))) $('scene').value = params.get('scene')
-  if (Object.hasOwn(modes, params.get('mode'))) $('mode').value = params.get('mode')
+  for (const [key, label] of Object.entries(modes)) $('mode').add(new Option(label, key))
+  $('mode').value = Object.hasOwn(modes, params.get('mode')) ? params.get('mode') : params.get('renderer') === '2d' ? 'canvas' : 'panache'
   const tick = () => new Promise(requestAnimationFrame)
   // Name the GPU in every result: a software rasterizer changes the outcome.
   const gpu = (() => {
@@ -107,22 +117,46 @@
   const software = gpu.match(/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i)?.[0]
   const ms = n => n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`
 
-  // The conventional baseline: every frame is live DOM inside the same camera, so only rendering differs.
-  function live(view, frames) {
+  // Both HTML baselines start fully mounted. Keep detached groups for the return trip.
+  function live(view, frames, virtual) {
     const width = Math.max(...frames.map(f => f.x + f.width)), height = Math.max(...frames.map(f => f.y + f.height))
     const world = document.createElement('div')
     world.style.cssText = `width:${width}px;height:${height}px`
     world.innerHTML = frames.map(f => `<div style="position:absolute;overflow:auto;left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px">${f.html}</div>`).join('')
     view.append(world)
     frames.forEach((f, i) => f.mount?.(world.children[i]))
-    const cam = camera(view, world, { min: .0001, press: t => !t.closest('textarea,input,button,select,label') })
-    const resize = new ResizeObserver(() => cam.measure())
+    const groups = new Map()
+    if (virtual) frames.forEach((f, i) => {
+      const id = f.group ?? f.id
+      if (!groups.has(id)) groups.set(id, { nodes: [], left: f.x, top: f.y, right: 0, bottom: 0, mounted: true })
+      const group = groups.get(id)
+      group.nodes.push(world.children[i])
+      group.left = Math.min(group.left, f.x)
+      group.top = Math.min(group.top, f.y)
+      group.right = Math.max(group.right, f.x + f.width)
+      group.bottom = Math.max(group.bottom, f.y + f.height)
+    })
+    // One viewport of overscan on each side. Use scene bounds, never read layout during motion.
+    function populate() {
+      const { x, y, s, vw, vh } = cam
+      for (const g of groups.values()) {
+        const near = x + g.right * s > -vw && x + g.left * s < 2 * vw &&
+          y + g.bottom * s > -vh && y + g.top * s < 2 * vh
+        if (near === g.mounted) continue
+        if (near) world.append(...g.nodes)
+        else for (const node of g.nodes) node.remove()
+        g.mounted = near
+      }
+    }
+    const cam = camera(view, world, { min: .0001, press: t => !t.closest('textarea,input,button,select,label'),
+      onRest: virtual ? populate : undefined })
+    const resize = new ResizeObserver(() => { cam.measure(); if (virtual) populate() })
     resize.observe(view)
     const fit = () => ({ x: width / 2, y: height / 2, s: .9 * Math.min(cam.vw / width, cam.vh / height) })
     const initial = fit()
     cam.place(initial.s, initial.x, initial.y)
     return {
-      cam, fit, world,
+      cam, fit, world, populate: virtual ? populate : undefined,
       focus: f => cam.glide({ x: f.x + f.width / 2, y: f.y + f.height / 2, s: Math.min(1.5, .83 * cam.vw / f.width, .8 * cam.vh / f.height) }),
       destroy() { resize.disconnect(); cam.destroy(); world.remove() },
     }
@@ -135,16 +169,17 @@
     current = null
     const frames = scenes[sceneKey].frames()
     const distinctCount = new Set(frames.map(f => f.html)).size
-    status.textContent = mode === 'panache' ? `Rendering ${distinctCount.toLocaleString()} previews…` : `Building ${frames.length.toLocaleString()} live frames…`
+    const renderer = mode === 'panache' ? 'webgl' : mode === 'canvas' ? '2d' : 'dom'
+    status.textContent = renderer === 'dom' ? `Building ${frames.length.toLocaleString()} live frames…` : `Rendering ${distinctCount.toLocaleString()} previews…`
     await tick()
-    const entry = { sceneKey, mode, frames, distinctCount, renderer: mode === 'live' ? 'dom' : renderer }
+    const entry = { sceneKey, mode, frames, distinctCount, renderer }
     const start = performance.now()
-    if (mode === 'panache') {
+    if (renderer !== 'dom') {
       const scene = await prepare(frames)
       entry.previews = performance.now() - start
       entry.canvas = board(view, scene, { renderer, onRenderer(name) { entry.renderer = name } })
     } else {
-      entry.canvas = live(view, frames)
+      entry.canvas = live(view, frames, mode === 'virtual')
       document.body.offsetHeight // Lay out every frame inside the timed setup.
     }
     await tick(); await tick()
@@ -157,9 +192,9 @@
   function describe() {
     const { sceneKey, mode, distinctCount, previews, setup, renderer, canvas } = current
     const what = scenes[sceneKey].label
-    status.textContent = mode === 'panache'
+    status.textContent = renderer !== 'dom'
       ? `${what} · ${distinctCount.toLocaleString()} previews in ${ms(previews)} · ${renderer === 'webgl' ? 'WebGL 2' : 'Canvas 2D'} · Click a design to make it live`
-      : `${what} · all live · ${canvas.world.querySelectorAll('*').length.toLocaleString()} elements · ready in ${ms(setup)}`
+      : `${what} · ${modes[mode]} · ${canvas.world.querySelectorAll('*').length.toLocaleString()} elements · ready in ${ms(setup)}`
   }
 
   function rebuild() {
@@ -170,23 +205,45 @@
     return building
   }
 
-  // The route from the original benchmark: overview → 100% → overview while sweeping 2,400 px sideways.
+  // Use Brand Directions' kitchen coordinates for phones. Fit the other boards to their own bounds.
   async function measure(entry) {
-    const { cam } = entry.canvas, fit = entry.canvas.fit(), startRenderer = entry.renderer, { vw: width, vh: height } = cam
-    const warm = [], gaps = []
-    for (const [duration, into] of [[1000, warm], [6000, gaps]]) {
-      const start = await tick()
-      let now = start
-      while (now - start < duration && !interrupted) {
-        const t = (now - start) / duration
-        cam.place(fit.s ** Math.cos(Math.PI * t) ** 2, fit.x + 2400 * Math.sin(2 * Math.PI * t), fit.y)
-        const next = await tick()
-        into.push(next - now)
-        now = next
+    const { cam, populate, world } = entry.canvas
+    const fit = entry.sceneKey === 'phones' ? { s: .03, x: 3961, y: 8544 } : entry.canvas.fit()
+    const { vw: width, vh: height } = cam, dpr = devicePixelRatio
+    const startRenderer = entry.renderer
+    if (entry.mode === 'panache' && startRenderer !== 'webgl') throw Error('WebGL 2 unavailable. Panache fell back to Canvas 2D, so the comparison stopped.')
+    cam.place(fit.s, fit.x, fit.y)
+    await new Promise(resolve => setTimeout(resolve, 600))
+    const elements = world?.querySelectorAll('*').length
+    let minMounted = world?.childElementCount
+    function place(s, x) {
+      cam.place(s, x, fit.y)
+      // Virtualize during the sweep. Waiting until rest would leave the full overview mounted.
+      if (populate) {
+        populate()
+        minMounted = Math.min(minMounted, world.childElementCount)
       }
     }
-    cam.place(fit.s, fit.x, fit.y)
-    if (interrupted || startRenderer !== entry.renderer || cam.vw !== width || cam.vh !== height) return null
+    const warm = [], gaps = []
+    let now = await tick()
+    for (const scale of [1, 1, fit.s, fit.s]) {
+      if (interrupted) return null
+      place(scale, fit.x)
+      const next = await tick()
+      warm.push(next - now)
+      now = next
+    }
+    minMounted = world?.childElementCount
+    const start = now
+    while (now - start < 6000 && !interrupted) {
+      const t = (now - start) / 6000
+      place(fit.s ** Math.cos(Math.PI * t) ** 2, fit.x * (1 - .5 * Math.sin(2 * Math.PI * t)))
+      const next = await tick()
+      gaps.push(next - now)
+      now = next
+    }
+    place(fit.s, fit.x)
+    if (interrupted || startRenderer !== entry.renderer || cam.vw !== width || cam.vh !== height || dpr !== devicePixelRatio) return null
     const sorted = gaps.toSorted((a, b) => a - b)
     return {
       scene: scenes[entry.sceneKey].label, mode: entry.mode, renderer: entry.renderer,
@@ -194,7 +251,7 @@
       fps: 1000 * gaps.length / gaps.reduce((a, b) => a + b),
       p50: sorted[Math.ceil(.5 * sorted.length) - 1], p95: sorted[Math.ceil(.95 * sorted.length) - 1], worst: sorted.at(-1),
       over20: gaps.filter(g => g > 20).length, samples: gaps.length, warmWorst: Math.max(...warm),
-      viewport: `${cam.vw} × ${cam.vh}`, dpr: devicePixelRatio, gaps,
+      viewport: `${width} × ${height}`, dpr, gaps, elements, minMounted,
     }
   }
 
@@ -208,7 +265,7 @@
     document.addEventListener('visibilitychange', stop)
     window.addEventListener('resize', stop)
     const keys = all ? Object.keys(scenes) : [$('scene').value]
-    const pairs = []
+    const completed = []
     if (all) results.length = 0
     $('suite').textContent = 'Stop'
     $('summary').replaceChildren()
@@ -220,13 +277,14 @@
     view.inert = true
     $('lead').textContent = 'Measuring… keep this tab visible and the window size unchanged.'
     const keep = $('mode').value
-    const order = [keep === 'panache' ? 'live' : 'panache', keep]
+    const order = Object.keys(modes).filter(mode => mode !== keep).concat(keep)
     try {
       for (const key of keys) {
         $('scene').value = key
         const run = []
         for (const mode of order) {
-          $('progress').textContent = `${pairs.length + 1} of ${keys.length} · ${modes[mode]}`
+          $('progress').textContent = `${completed.length + 1} of ${keys.length} · ${modes[mode]}`
+          $('mode').value = mode
           const entry = await build(key, mode)
           if (interrupted) break
           status.textContent = `Measuring ${modes[mode]} on ${scenes[key].label}…`
@@ -235,17 +293,17 @@
           run.push(result)
           describe()
         }
-        if (run.length < 2 || run[0].viewport !== run[1].viewport || run[0].dpr !== run[1].dpr) break
-        const [raw, panache] = run.toSorted((a, b) => a.mode.localeCompare(b.mode))
-        results.push(raw, panache)
-        pairs.push({ name: scenes[key].name, raw, panache })
-        if (all) $('summary').innerHTML = `<table><thead><tr><th>Avg. fps</th><th class="live">Raw HTML</th><th class="panache">Panache</th></tr></thead>
-          <tbody>${pairs.map(p => `<tr><th>${p.name}</th><td>${p.raw.fps.toFixed(1)}</td><td>${p.panache.fps.toFixed(1)}</td></tr>`).join('')}</tbody></table>`
-        render(run)
+        if (interrupted || run.length !== order.length || run.some(r => r.viewport !== run[0].viewport || r.dpr !== run[0].dpr)) break
+        const rows = Object.keys(modes).map(mode => run.find(r => r.mode === mode))
+        results.push(...rows)
+        completed.push({ name: scenes[key].name, rows })
+        $('summary').innerHTML = `<table><thead><tr><th>FPS</th><th class="live">Raw</th><th class="virtual">Virtual</th><th class="canvas">2D</th><th class="panache">Panache</th></tr></thead>
+          <tbody>${completed.map(p => `<tr><th>${p.name}</th>${p.rows.map(r => `<td>${r.fps.toFixed(1)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+        render(rows)
       }
       if (current?.mode !== keep) await build($('scene').value, keep)
       else describe()
-      if (pairs.length < keys.length) $('lead').textContent = 'Stopped. Only complete comparisons were saved.'
+      if (completed.length < keys.length) $('lead').textContent = 'Stopped. Only complete comparisons were saved.'
     } catch (error) {
       $('lead').textContent = error.message
     } finally {
@@ -253,8 +311,9 @@
       window.removeEventListener('resize', stop)
       view.inert = false
       running = false
-      $('suite').textContent = 'Run all six'
-      $('progress').textContent = `${pairs.length} of ${keys.length} complete`
+      $('mode').value = keep
+      $('suite').textContent = 'Run all seven'
+      $('progress').textContent = `${completed.length} of ${keys.length} complete`
       $('copy').hidden = !results.length
       controls.forEach(c => c.disabled = false)
     }
@@ -270,24 +329,22 @@
   }
 
   function render(latest) {
-    const [p, l] = ['panache', 'live'].map(m => latest.find(r => r.mode === m))
-    $('lead').innerHTML = `Longest pause on ${p.scene}: <b class="panache">${ms(p.worst)} with Panache</b> and <b class="live">${ms(l.worst)} with raw HTML</b>.
-      ${software && p.renderer === 'webgl' ? `<small>Software WebGL (${software}). Results will differ on a hardware GPU.</small>` : ''}`
+    $('lead').innerHTML = `${latest[0].scene} · ${latest[0].viewport} at ${latest[0].dpr}×
+      ${software ? `<small>Software WebGL (${software}). Results will differ on a hardware GPU.</small>` : ''}`
     $('runs').innerHTML = latest.map(r => `<article class="${r.mode}">
-      <header><span><strong>${modes[r.mode]}</strong> · ${r.mode === 'panache' ? (r.renderer === 'webgl' ? 'WebGL 2' : 'Canvas 2D') : 'DOM'}</span><b>${r.fps.toFixed(1)} fps</b></header>
-      <small>${r.scene} · ${r.viewport} @ ${r.dpr}×</small>
+      <header><strong>${modes[r.mode]}${r.renderer === 'webgl' ? ' · WebGL 2' : ''}</strong><b>${r.fps.toFixed(1)} fps</b></header>
       <dl><dt>Setup</dt><dd>${ms(r.setup)}</dd><dt>p95 gap</dt><dd>${r.p95.toFixed(1)} ms</dd>
         <dt>Worst gap</dt><dd>${r.worst.toFixed(1)} ms</dd><dt>Over 20 ms</dt><dd>${r.over20} / ${r.samples}</dd></dl>
-      ${r.previews == null ? '' : `<small>Setup includes ${ms(r.previews)} rendering ${r.distinct.toLocaleString()} previews.</small>`}
+      <small>${r.previews == null ? `${r.elements.toLocaleString()} elements at overview · ${r.minMounted} frames minimum` : `Setup includes ${ms(r.previews)} rendering ${r.distinct.toLocaleString()} previews.`}</small>
       ${trace(r.gaps)}</article>`).join('')
   }
 
   function markdown() {
     const head = [`Panache benchmark · ${new Date().toISOString().slice(0, 10)} · seed ${seed}`,
-      navigator.userAgent, `GPU: ${gpu}`, '1 s warm-up + 6 s timed route', '',
-      '| Scene | Rendering | Viewport | Setup ms | Previews ms | fps | p50 ms | p95 ms | Worst ms | Gaps > 20 ms | Warm-up worst ms |',
-      '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
-    const rows = results.map(r => `| ${r.scene} | ${modes[r.mode]} (${r.renderer}) | ${r.viewport} @ ${r.dpr}× | ${r.setup.toFixed(0)} | ${r.previews == null ? '–' : r.previews.toFixed(0)} | ${r.fps.toFixed(1)} | ${r.p50.toFixed(1)} | ${r.p95.toFixed(1)} | ${r.worst.toFixed(1)} | ${r.over20} / ${r.samples} | ${r.warmWorst.toFixed(1)} |`)
+      navigator.userAgent, `GPU: ${gpu}`, '600 ms settle + 4 warm-up frames + 6 s timed route', '',
+      '| Scene | Rendering | Viewport | Setup ms | Previews ms | fps | p50 ms | p95 ms | Worst ms | Gaps > 20 ms | Warm-up worst ms | Overview elements | Min mounted frames |',
+      '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
+    const rows = results.map(r => `| ${r.scene} | ${modes[r.mode]} (${r.renderer}) | ${r.viewport} @ ${r.dpr}× | ${r.setup.toFixed(0)} | ${r.previews == null ? '–' : r.previews.toFixed(0)} | ${r.fps.toFixed(1)} | ${r.p50.toFixed(1)} | ${r.p95.toFixed(1)} | ${r.worst.toFixed(1)} | ${r.over20} / ${r.samples} | ${r.warmWorst.toFixed(1)} | ${r.elements ?? '–'} | ${r.minMounted ?? '–'} |`)
     return [...head, ...rows].join('\n')
   }
 
