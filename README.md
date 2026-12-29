@@ -25,7 +25,7 @@ See more in the [guide for agents](docs/using-panache.md).
 
 ## Benchmarks
 
-| Metric | Raw HTML | Virtualized HTML | Canvas 2D |
+| Metric | Raw HTML | Virtualized HTML | Panache |
 | --- | ---: | ---: | ---: |
 | Average FPS ↑ (higher is better) | 17.6–19.3 | 33.3–35.6 | **70.0** |
 | Missed display frames ↓ (lower is better) | 3,565 / 4,843 | 2,522 / 5,024 | **0 / 4,806** |
