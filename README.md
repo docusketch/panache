@@ -1,6 +1,6 @@
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-logo-dark.svg"><img src="docs/readme-logo.svg" alt="Panache" width="220"></picture></p>
 
-**Panache** is a buttery-smooth canvas you can use to lay out interactive HTML frames.
+**Panache** is a buttery-smooth canvas you can use to lay out your designs in HTML.
 
 If you love the **benefits of HTML prototyping** but miss having **a big canvas like Figma**, Panache is for you.
 
