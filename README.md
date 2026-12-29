@@ -2,9 +2,7 @@
 
 **Panache** is a buttery-smooth canvas you can use to lay out interactive HTML frames.
 
-If you love the **benefits of HTML prototyping** but miss having **a big canvas like Figma**, Panache might help.
-
-
+If you love the **benefits of HTML prototyping** but miss having **a big canvas like Figma**, Panache is for you.
 
 ## Usage
 
@@ -12,11 +10,20 @@ Give your agent the GitHub URL and tell it what you want to explore. For example
 
 > Use Panache (https://github.com/docusketch/panache) to build a canvas for exploring this idea. Put each option in its own frame, side by side, so I can compare them and click into any one.
 
-See more in the [guide for agents](docs/using-panache.md)
+Put anything you want on the canvas. Frames, text, images, custom HTML controls, whatever. Panache is very opinionated about performance but agnostic about most everything else.
+
+See more in the [guide for agents](docs/using-panache.md).
+
+## Why this exists
+
+1. Contemporary agents are great at creating tons of design variations. This is great for quickly finding a global maximum.
+2. Two-dimensional canvases are awesome for visualizing these variations and seeing the whole "landscape" of exploration.
+3. HTML prototyping is awesome. Agents are great at HTML and CSS and JavaScript. You can build control surfaces right next to the frames they're controlling to tweak and adjust designs in really powerful ways.
+4. Tools like Figma and Paper make it hard if not impossible to build custom UI.
+5. Building a performant 2D canvas in HTML can be challenging.
+6. This implementation reference helps agents start with a great foundation for new design artifacts.
 
 ## Benchmarks
-
-Panache is very opinionated about performance but agnostic about most everything else.
 
 | Metric | Raw HTML | Virtualized HTML | Canvas 2D |
 | --- | ---: | ---: | ---: |
