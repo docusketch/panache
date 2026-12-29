@@ -1,48 +1,34 @@
-# ![Panache](docs/panache.webp)
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-logo-dark.svg"><img src="docs/readme-logo.svg" alt="Panache" width="220"></picture></p>
 
-**Panache puts interactive HTML on a canvas you can pan and zoom.** Click into a design, edit a title or scroll a list. Zoom out and your changes stay in place.
+**Panache** is a buttery-smooth canvas you can use to lay out interactive HTML frames.
 
-Opinionated about performance, agnostic about content. Four files, plain JavaScript and CSS. No dependencies or build step.
+If you love the **benefits of HTML prototyping** but miss having **a big canvas like Figma**, Panache might help.
 
-## Try it
 
-Run `python3 -m http.server 8000` from this folder and open [the demo](http://localhost:8000/). Click the orange print, then click **Italic**. **Esc** leaves the frame. The demo also zooms out so you can see the change.
 
-Drag the background to pan. Pinch or scroll with ⌘ or Ctrl to zoom. The first click selects a frame. Click again to use a control or inside a list to scroll it.
+## Usage
 
-## Bring your own HTML
+Just tell your agent to build your design artifacts with Panache. For example:
 
-Copy [src/](src/) and save this page beside it. Use trusted HTML only. Frames run in your page.
 
-```html
-<!doctype html>
-<link rel="stylesheet" href="./src/camera.css">
-<main style="position:fixed;inset:0;background:#eee"></main>
-<script type="module">
-  import { board, prepare } from './src/board.js'
+> Use [Panache](https://github.com/docusketch/panache) to build a canvas for exploring this idea. Put each option in its own frame, side by side, so I can compare them and click into any one.
 
-  const frames = [
-    { id: 'note', x: 0, y: 0, width: 220, height: 120,
-      html: '<textarea rows="5">First draft</textarea>' },
-    { id: 'votes', x: 240, y: 0, width: 180, height: 80,
-      html: '<button>Votes: 0</button>',
-      mount(node) {
-        const button = node.querySelector('button')
-        let votes = 0
-        button.onclick = () => { button.textContent = `Votes: ${++votes}` }
-      } },
-  ]
-  const canvas = board(document.querySelector('main'), await prepare(frames))
-</script>
-```
 
-Panache draws previews with WebGL 2 or Canvas 2D. When it turns a preview into live HTML, it calls `mount(node)` with the frame’s root element. Frames you interact with stay mounted to preserve their state.
+## Benchmarks
 
-## Benchmark
+Panache is very opinionated about performance but agnostic about most everything else.
 
-Open [Benchmark](http://localhost:8000/benchmarks/) on the running demo. It pans and zooms across **1,000 previews of three designs**. Check the worst frame gap alongside average fps: one long pause can spoil an otherwise smooth run.
+We zoomed from 3% to 100% and back over six seconds on a board of 362 phone designs, first as plain HTML and then with tiled previews like the ones Panache draws.
 
-[Measurements and method](docs/research.md) · [How it works](docs/how-it-works.md) · [Agent guide](AGENTS.md)
+| Canvas types | Avg. FPS | Longest pause | Frames over 20 ms |
+| --- | ---: | ---: | ---: |
+| Raw HTML | 12 | 525 ms | 70 of 70 |
+| Raw HTML, virtualized | 15 | 76 ms | 92 of 93 |
+| Tiled previews, Canvas 2D | 110 | 26 ms | 1 of 661 |
+| **Panache** | **120** | **17 ms** | **0 of 720** |
+
+One run each in Chrome 159 on an Apple M4 Pro, 1,974 × 1,064 at 2×, on an earlier version of the board.
+
 
 ## License
 
