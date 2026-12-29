@@ -78,6 +78,23 @@ We ran the same six-second zoom from 3% to 100% and back on an earlier board of 
 
 One run per strategy, Chrome 159 on an Apple M4 Pro, 1,974 × 1,064 CSS pixels at 2×. These are animation callback timings from the original tiled board. The included benchmark uses a different scene and generates previews from HTML.
 
+## Why WebGL 2 is the default
+
+We chose WebGL 2 because it sustained higher frame rates on the original phone board and the same reviewer preferred it in two blind zoom tours. Canvas 2D was the simpler first choice. In the initial 2,926 × 1,436 test, both renderers averaged 70 fps with a worst gap of 15 ms. The smaller viewport in the six-second sweep above showed a difference: 120 fps for WebGL 2 versus 110 for Canvas 2D.
+
+The blind tours replayed the same route in random order without showing renderer names or scores. The reviewer still noticed blur on zoom-out in the first tour. After the prototype started preparing multiple resolutions ahead of the zoom, the reviewer reported no visible blur. That fix was separate from the renderer choice.
+
+The final tour went from 5% to 150% and back on the same M4 Pro at 1,974 × 1,064 and 2×. We counted only motion, excluding stops.
+
+| Renderer | Average fps | Gaps over 20 ms | Longest gap |
+| --- | ---: | ---: | ---: |
+| WebGL 2 | 118 | 1 / 1,070 | 42 ms |
+| Canvas 2D | 112 | 5 / 1,016 | 34 ms |
+
+WebGL 2 had fewer slow intervals, but Canvas 2D had the shorter worst pause. These [original measurements](https://github.com/docusketch/artifacts/blob/701d507bef574a2d1d084c591917356f82ae407c/2026-12-28-canvas-research/results.json) and [blind comparisons](https://ampcode.com/threads/T-08839851-38ca-4bef-8943-ac49e65d001e) describe one reviewer and a tiled prototype. On the current library, both renderers reached 70 fps on all seven Mac boards. Canvas 2D was faster with software WebGL on Linux.
+
+Panache falls back to Canvas 2D if WebGL 2 is unavailable or loses its context. To try it directly, pass `renderer: '2d'` in the [board options](how-it-works.md#preparing-a-board).
+
 ## Why keep changed frames live?
 
 Replacing a scrolled frame with its original preview made it look as if the design had reset. Freezing a newer image fixed that but created a different problem. In four software-rendered Chrome trials at 200 interacted frames, the median browser memory footprint was 984 MiB live, 887 MiB with 1× snapshots and 1,551 MiB with 2× snapshots. The 1× text visibly sharpened on re-entry. These were Linux process memory measurements, not JavaScript heap sizes.

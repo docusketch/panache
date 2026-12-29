@@ -18,16 +18,6 @@ Just tell your agent to build your design artifacts with Panache. For example:
 
 Panache is very opinionated about performance but agnostic about most everything else.
 
-We zoomed from 3% to 100% and back over six seconds on a board of 362 phone designs. Each approach used the same HTML and camera path.
-
-| Rendering | Avg. FPS | Longest pause | Gaps over 20 ms |
-| --- | ---: | ---: | ---: |
-| Raw HTML | 24.9 | 71.5 ms | 149 of 150 |
-| Virtualized HTML | 28.1 | 300.0 ms | 77 of 170 |
-| Canvas 2D | 70.0 | 15.3 ms | 0 of 421 |
-| Panache (WebGL 2) | 70.0 | 15.4 ms | 0 of 420 |
-
-Here’s how average FPS changed with the content. Both Panache and its Canvas 2D fallback draw previews. Raw HTML kept up on simpler boards.
 
 | Board | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
 | --- | ---: | ---: | ---: | ---: |
@@ -39,7 +29,133 @@ Here’s how average FPS changed with the content. Both Panache and its Canvas 2
 | 400 calendars | 14.3 | 14.5 | 70.0 | 70.0 |
 | 1,000 placements of three designs | 70.0 | 62.0 | 70.0 | 70.0 |
 
-One run each in Chrome 159 on an Apple M4 Pro, 2,566 × 1,378 at 2×. FPS measures animation callbacks after warm-up. Setup took 1,306 ms for Panache versus 699 ms for raw HTML on the phone board. [Full results](docs/benchmark-m4-pro.md) · [Run it yourself](docs/research.md#run-the-four-way-comparison)
+<details open>
+<summary>362 phone designs</summary>
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS | 24.9 | 28.1 | 70.0 | 70.0 |
+| Longest pause (ms) | 71.5 | 300.0 | 15.3 | 15.4 |
+| Gaps over 20 ms | 149 / 150 | 77 / 170 | 0 / 421 | 0 / 420 |
+| Median gap (ms) | 42.8 | 14.9 | 14.3 | 14.3 |
+| 95th percentile gap (ms) | 43.0 | 85.8 | 14.9 | 15.1 |
+| Longest warm-up pause (ms) | 54.7 | 385.6 | 15.2 | 14.3 |
+| Setup (ms) | 699 | 591 | 1,305 | 1,306 |
+| Preview generation (ms) | – | – | 1,278 | 1,281 |
+| Elements at overview | 49,904 | 49,904 | – | – |
+| Fewest mounted frames | 362 | 68 | – | – |
+
+</details>
+
+<details>
+<summary>400 mixed designs</summary>
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS | 69.5 | 69.5 | 70.0 | 70.0 |
+| Longest pause (ms) | 28.6 | 42.8 | 15.3 | 15.4 |
+| Gaps over 20 ms | 3 / 418 | 2 / 417 | 0 / 420 | 0 / 420 |
+| Median gap (ms) | 14.3 | 14.3 | 14.3 | 14.3 |
+| 95th percentile gap (ms) | 14.9 | 14.4 | 15.0 | 15.2 |
+| Longest warm-up pause (ms) | 14.4 | 28.5 | 14.4 | 14.7 |
+| Setup (ms) | 71 | 57 | 1,443 | 1,445 |
+| Preview generation (ms) | – | – | 1,419 | 1,418 |
+| Elements at overview | 5,646 | 5,646 | – | – |
+| Fewest mounted frames | 400 | 265 | – | – |
+
+</details>
+
+<details>
+<summary>400 type specimens</summary>
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS | 69.3 | 69.7 | 70.0 | 70.0 |
+| Longest pause (ms) | 71.5 | 42.8 | 15.3 | 15.3 |
+| Gaps over 20 ms | 1 / 416 | 1 / 418 | 0 / 420 | 0 / 420 |
+| Median gap (ms) | 14.3 | 14.3 | 14.3 | 14.3 |
+| 95th percentile gap (ms) | 14.4 | 14.4 | 15.1 | 15.0 |
+| Longest warm-up pause (ms) | 14.3 | 14.7 | 14.8 | 14.9 |
+| Setup (ms) | 45 | 43 | 1,443 | 1,443 |
+| Preview generation (ms) | – | – | 1,419 | 1,418 |
+| Elements at overview | 2,600 | 2,600 | – | – |
+| Fewest mounted frames | 400 | 264 | – | – |
+
+</details>
+
+<details>
+<summary>400 charts</summary>
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS | 70.0 | 70.0 | 70.0 | 70.0 |
+| Longest pause (ms) | 15.2 | 15.4 | 15.3 | 15.3 |
+| Gaps over 20 ms | 0 / 421 | 0 / 420 | 0 / 420 | 0 / 420 |
+| Median gap (ms) | 14.3 | 14.3 | 14.3 | 14.3 |
+| 95th percentile gap (ms) | 14.4 | 14.4 | 15.0 | 15.0 |
+| Longest warm-up pause (ms) | 14.3 | 14.3 | 14.3 | 14.4 |
+| Setup (ms) | 53 | 43 | 1,443 | 1,442 |
+| Preview generation (ms) | – | – | 1,418 | 1,417 |
+| Elements at overview | 4,600 | 4,600 | – | – |
+| Fewest mounted frames | 400 | 357 | – | – |
+
+</details>
+
+<details>
+<summary>400 forms</summary>
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS | 69.8 | 70.0 | 70.0 | 70.0 |
+| Longest pause (ms) | 28.7 | 15.0 | 15.3 | 15.4 |
+| Gaps over 20 ms | 1 / 419 | 0 / 420 | 0 / 421 | 0 / 421 |
+| Median gap (ms) | 14.3 | 14.3 | 14.3 | 14.3 |
+| 95th percentile gap (ms) | 14.4 | 14.4 | 15.0 | 15.1 |
+| Longest warm-up pause (ms) | 42.8 | 14.5 | 14.3 | 14.4 |
+| Setup (ms) | 56 | 43 | 1,443 | 1,443 |
+| Preview generation (ms) | – | – | 1,418 | 1,417 |
+| Elements at overview | 3,800 | 3,800 | – | – |
+| Fewest mounted frames | 400 | 350 | – | – |
+
+</details>
+
+<details>
+<summary>400 calendars</summary>
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS | 14.3 | 14.5 | 70.0 | 70.0 |
+| Longest pause (ms) | 72.4 | 85.7 | 15.3 | 15.3 |
+| Gaps over 20 ms | 85 / 86 | 87 / 88 | 0 / 421 | 0 / 420 |
+| Median gap (ms) | 71.4 | 71.4 | 14.3 | 14.3 |
+| 95th percentile gap (ms) | 71.9 | 72.3 | 15.0 | 15.0 |
+| Longest warm-up pause (ms) | 96.1 | 71.5 | 14.6 | 14.3 |
+| Setup (ms) | 159 | 183 | 1,441 | 1,444 |
+| Preview generation (ms) | – | – | 1,415 | 1,419 |
+| Elements at overview | 17,635 | 17,635 | – | – |
+| Fewest mounted frames | 400 | 336 | – | – |
+
+</details>
+
+<details>
+<summary>1,000 placements of three designs</summary>
+
+| Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS | 70.0 | 62.0 | 70.0 | 70.0 |
+| Longest pause (ms) | 15.1 | 85.7 | 15.3 | 15.2 |
+| Gaps over 20 ms | 0 / 420 | 20 / 372 | 0 / 420 | 0 / 421 |
+| Median gap (ms) | 14.3 | 14.3 | 14.3 | 14.3 |
+| 95th percentile gap (ms) | 14.4 | 28.6 | 14.8 | 15.0 |
+| Longest warm-up pause (ms) | 14.3 | 85.7 | 14.6 | 14.9 |
+| Setup (ms) | 142 | 150 | 27 | 29 |
+| Preview generation (ms) | – | – | 7 | 3 |
+| Elements at overview | 11,326 | 11,326 | – | – |
+| Fewest mounted frames | 1,000 | 257 | – | – |
+
+</details>
+
+[Full results](docs/benchmark-m4-pro.md) · [Run it yourself](docs/research.md#run-the-four-way-comparison)
 
 ## License
 
