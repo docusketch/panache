@@ -116,10 +116,10 @@ function palette(r, n) {
 }
 
 // count distinct frames packed into rows. Their HTML strings are all different, so prepare() renders each one.
-export function distinct(count, seed = 1) {
+export function distinct(count, seed = 1, layouts = KINDS) {
   const r = random(seed), gap = 28, made = []
   for (let n = 0; n < count; n++) {
-    const kind = KINDS[n % KINDS.length]
+    const kind = layouts[n % layouts.length]
     const [width, height, html] = kinds[kind](r, n, palette(r, n))
     made.push({ id: `${kind}-${n}`, kind, width, height, html: html.replace(/\n\s*/g, ' ') })
   }

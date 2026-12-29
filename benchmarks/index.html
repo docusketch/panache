@@ -25,6 +25,9 @@
   .panache { color: #c8391b; }
   .live { color: #1f5f8b; }
   #results .actions { display: flex; gap: 10px; align-items: center; }
+  #results table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin: 14px 0; }
+  #results th, #results td { text-align: right; padding: 5px 0; border-bottom: 1px solid #1c201e1a; }
+  #results th:first-child { text-align: left; font-weight: 500; }
   #results .actions button { background: #1c201e; color: white; font: inherit; border: 0; border-radius: 24px; padding: 7px 14px; cursor: pointer; }
   @media (max-width: 900px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; }
@@ -36,7 +39,7 @@
   <a href="../examples/">Mixed frames</a>
   <label><span hidden>Scene</span><select id="scene" aria-label="Scene"></select></label>
   <label><span hidden>Renderer</span><select id="mode" aria-label="Rendering">
-    <option value="panache">Panache</option><option value="live">Live HTML</option></select></label>
+    <option value="panache">Panache</option><option value="live">Raw HTML</option></select></label>
   <button id="random" disabled>Random design</button>
   <button id="fit" disabled>Fit all</button>
   <button id="run" disabled>Run comparison</button>
@@ -44,7 +47,9 @@
 <main aria-label="Benchmark board" tabindex="0"></main>
 <details id="results" open>
   <summary>Results</summary>
-  <p id="lead">Run the comparison to time Panache and live HTML on the same frames, camera and route.</p>
+  <p id="lead">Compare Panache and raw HTML on the same route. Run one scene above or all six here. Each run clears your edits.</p>
+  <div class="actions"><button id="suite" disabled>Run all six</button><span class="note" id="progress" role="status">About 2 minutes</span></div>
+  <div id="summary"></div>
   <div class="actions"><button id="copy" hidden>Copy results</button><span class="note" id="copied" role="status"></span></div>
   <div id="runs"></div>
   <p class="note">Each pass resets the board, warms up for 1 second, then pans and zooms for 6 seconds. The charts show gaps between animation callbacks, capped at 100 ms. The dashed line marks 20 ms.</p>
@@ -62,12 +67,18 @@
   const count = Math.min(1000, Math.max(1, Math.floor(+params.get('count') || 400)))
   const seed = Number.parseInt(params.get('seed'), 10) || 1
   const renderer = params.get('renderer') === '2d' ? '2d' : 'webgl'
+  const scene = (name, layouts) => ({
+    name, label: `${count.toLocaleString()} ${name.toLowerCase()}`,
+    frames: () => distinct(count, seed, layouts).map(f => ({ ...f, mount })),
+  })
   const scenes = {
-    distinct: {
-      label: `${count.toLocaleString()} distinct designs`,
-      frames: () => distinct(count, seed).map(f => ({ ...f, mount })),
-    },
+    distinct: scene('Mixed designs'),
+    type: scene('Type specimens', ['specimen', 'poster']),
+    charts: scene('Charts', ['bars', 'line']),
+    forms: scene('Forms', ['checklist', 'note']),
+    calendars: scene('Calendars', ['calendar']),
     repeated: {
+      name: 'Repeated',
       label: '1,000 repeated placements',
       frames: () => Array.from({ length: 1000 }, (_, id) => {
         const design = designs[id % designs.length]
@@ -76,7 +87,7 @@
       }),
     },
   }
-  const modes = { panache: 'Panache', live: 'Live HTML' }
+  const modes = { panache: 'Panache', live: 'Raw HTML' }
 
   const view = document.querySelector('main')
   const status = document.querySelector('footer')
@@ -152,19 +163,16 @@
   }
 
   function rebuild() {
+    $('suite').disabled = true
     controls.forEach(c => c.disabled = true)
     building = building.then(() => build($('scene').value, $('mode').value)).catch(error => { status.textContent = error.message })
-      .finally(() => controls.forEach(c => c.disabled = false))
+      .finally(() => { $('suite').disabled = false; controls.forEach(c => c.disabled = false) })
     return building
   }
 
   // The route from the original benchmark: overview → 100% → overview while sweeping 2,400 px sideways.
   async function measure(entry) {
     const { cam } = entry.canvas, fit = entry.canvas.fit(), startRenderer = entry.renderer, { vw: width, vh: height } = cam
-    let interrupted = false
-    const abort = () => { interrupted = true }
-    document.addEventListener('visibilitychange', abort)
-    window.addEventListener('resize', abort)
     const warm = [], gaps = []
     for (const [duration, into] of [[1000, warm], [6000, gaps]]) {
       const start = await tick()
@@ -177,8 +185,6 @@
         now = next
       }
     }
-    document.removeEventListener('visibilitychange', abort)
-    window.removeEventListener('resize', abort)
     cam.place(fit.s, fit.x, fit.y)
     if (interrupted || startRenderer !== entry.renderer || cam.vw !== width || cam.vh !== height) return null
     const sorted = gaps.toSorted((a, b) => a - b)
@@ -193,34 +199,65 @@
   }
 
   const results = []
-  async function compare() {
+  let running = false, interrupted = false
+  function stop() { interrupted = true }
+  async function compare(all = false) {
+    if (running) return
+    running = true
+    interrupted = document.hidden
+    document.addEventListener('visibilitychange', stop)
+    window.addEventListener('resize', stop)
+    const keys = all ? Object.keys(scenes) : [$('scene').value]
+    const pairs = []
+    if (all) results.length = 0
+    $('suite').textContent = 'Stop'
+    $('summary').replaceChildren()
+    $('runs').replaceChildren()
+    $('copy').hidden = true
     controls.forEach(c => c.disabled = true)
     $('copied').textContent = ''
     $('results').querySelector('textarea')?.remove()
     view.inert = true
     $('lead').textContent = 'Measuring… keep this tab visible and the window size unchanged.'
-    const sceneKey = $('scene').value, keep = $('mode').value
+    const keep = $('mode').value
     const order = [keep === 'panache' ? 'live' : 'panache', keep]
-    const run = []
     try {
-      for (const mode of order) {
-        const entry = await build(sceneKey, mode)
-        status.textContent = `Measuring ${modes[mode]} on ${scenes[sceneKey].label}…`
-        const result = await measure(entry)
-        if (!result) { run.length = 0; break }
-        run.push(result)
-        describe()
+      for (const key of keys) {
+        $('scene').value = key
+        const run = []
+        for (const mode of order) {
+          $('progress').textContent = `${pairs.length + 1} of ${keys.length} · ${modes[mode]}`
+          const entry = await build(key, mode)
+          if (interrupted) break
+          status.textContent = `Measuring ${modes[mode]} on ${scenes[key].label}…`
+          const result = await measure(entry)
+          if (!result) break
+          run.push(result)
+          describe()
+        }
+        if (run.length < 2 || run[0].viewport !== run[1].viewport || run[0].dpr !== run[1].dpr) break
+        const [raw, panache] = run.toSorted((a, b) => a.mode.localeCompare(b.mode))
+        results.push(raw, panache)
+        pairs.push({ name: scenes[key].name, raw, panache })
+        if (all) $('summary').innerHTML = `<table><thead><tr><th>Avg. fps</th><th class="live">Raw HTML</th><th class="panache">Panache</th></tr></thead>
+          <tbody>${pairs.map(p => `<tr><th>${p.name}</th><td>${p.raw.fps.toFixed(1)}</td><td>${p.panache.fps.toFixed(1)}</td></tr>`).join('')}</tbody></table>`
+        render(run)
       }
-      if (current.mode !== keep) await build(sceneKey, keep)
-    } catch (error) { status.textContent = error.message }
-    view.inert = false
-    controls.forEach(c => c.disabled = false)
-    if (run.length < 2 || run[0].viewport !== run[1].viewport || run[0].dpr !== run[1].dpr) {
-      $('lead').textContent = 'Test interrupted. Keep the window size and tab unchanged and try again.'
-      return
+      if (current?.mode !== keep) await build($('scene').value, keep)
+      else describe()
+      if (pairs.length < keys.length) $('lead').textContent = 'Stopped. Only complete comparisons were saved.'
+    } catch (error) {
+      $('lead').textContent = error.message
+    } finally {
+      document.removeEventListener('visibilitychange', stop)
+      window.removeEventListener('resize', stop)
+      view.inert = false
+      running = false
+      $('suite').textContent = 'Run all six'
+      $('progress').textContent = `${pairs.length} of ${keys.length} complete`
+      $('copy').hidden = !results.length
+      controls.forEach(c => c.disabled = false)
     }
-    results.unshift(...run.toSorted((a, b) => a.mode.localeCompare(b.mode)))
-    render(run)
   }
 
   function trace(gaps) {
@@ -234,10 +271,9 @@
 
   function render(latest) {
     const [p, l] = ['panache', 'live'].map(m => latest.find(r => r.mode === m))
-    $('lead').innerHTML = `Longest pause on ${p.scene}: <b class="panache">${ms(p.worst)} with Panache</b> and <b class="live">${ms(l.worst)} with live HTML</b>.
+    $('lead').innerHTML = `Longest pause on ${p.scene}: <b class="panache">${ms(p.worst)} with Panache</b> and <b class="live">${ms(l.worst)} with raw HTML</b>.
       ${software && p.renderer === 'webgl' ? `<small>Software WebGL (${software}). Results will differ on a hardware GPU.</small>` : ''}`
-    $('copy').hidden = false
-    $('runs').innerHTML = results.map(r => `<article class="${r.mode}">
+    $('runs').innerHTML = latest.map(r => `<article class="${r.mode}">
       <header><span><strong>${modes[r.mode]}</strong> · ${r.mode === 'panache' ? (r.renderer === 'webgl' ? 'WebGL 2' : 'Canvas 2D') : 'DOM'}</span><b>${r.fps.toFixed(1)} fps</b></header>
       <small>${r.scene} · ${r.viewport} @ ${r.dpr}×</small>
       <dl><dt>Setup</dt><dd>${ms(r.setup)}</dd><dt>p95 gap</dt><dd>${r.p95.toFixed(1)} ms</dd>
@@ -276,7 +312,8 @@
     if (!current) return
     current.canvas.focus(current.frames[Math.random() * current.frames.length | 0])
   }
-  $('run').onclick = compare
+  $('run').onclick = () => compare()
+  $('suite').onclick = () => running ? stop() : compare(true)
   view.addEventListener('keydown', event => {
     if (!event.defaultPrevented && event.key === 'Escape' && current) current.canvas.cam.glide(current.canvas.fit())
   })
@@ -284,7 +321,7 @@
   window.panacheBench = { results, compare, markdown }
   await rebuild()
   if (params.has('autorun')) {
-    await compare()
+    await compare(params.get('autorun') === 'all')
     document.body.dataset.done = 'true'
   }
 </script>
