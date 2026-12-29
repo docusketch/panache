@@ -1,3 +1,5 @@
+Historical results from the retired four-way suite: seven boards, a six-second sweep and WebGL 2. The current benchmark is described in [research.md](research.md#run-the-benchmark).
+
 Panache benchmark · 2026-12-29 · seed 1
 Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
 GPU: ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)

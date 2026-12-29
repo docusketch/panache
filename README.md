@@ -18,9 +18,15 @@ See more in the [guide for agents](docs/using-panache.md)
 
 Panache is very opinionated about performance but agnostic about most everything else.
 
+[The benchmark](benchmarks/) plays one 21-second trackpad tour of 762 distinct designs: long, fast pans with reversals, pinches from the whole board to reading size and back, and live HTML taking over from previews. It runs raw HTML, virtualized HTML and Panache's Canvas 2D on the same route in random order, then reports missed display frames, pauses and main-thread stalls. See [how it works and how to run it](docs/research.md#run-the-benchmark).
+
+### Earlier results
+
+These tables come from the retired four-way suite on an M4 Pro (December 29, 2026): a six-second sweep on separate boards, with WebGL 2 as a fourth renderer. They aren't comparable with the current benchmark.
+
 ↑ Higher is better. ↓ Lower is better. **Bold** marks the best result in each row, including ties. Gaps over 20 ms are shown as a fraction of all frame gaps.
 
-### 400 calendars
+#### 400 calendars
 
 | Metric | Raw HTML | Virtualized HTML | Canvas 2D | Panache (WebGL 2) |
 | --- | ---: | ---: | ---: | ---: |
@@ -143,7 +149,7 @@ Panache is very opinionated about performance but agnostic about most everything
 
 </details>
 
-[Full results](docs/benchmark-m4-pro.md) · [Run it yourself](docs/research.md#run-the-four-way-comparison)
+[Full earlier results](docs/benchmark-m4-pro.md) · [Run the current benchmark](docs/research.md#run-the-benchmark)
 
 ## License
 

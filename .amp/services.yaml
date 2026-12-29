@@ -6,4 +6,4 @@ services:
       title: Panache
     portals:
       - url: /benchmarks/
-        title: Panache benchmarks
+        title: Panache benchmark
