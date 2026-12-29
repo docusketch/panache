@@ -8,11 +8,11 @@ If you love the **benefits of HTML prototyping** but miss having **a big canvas 
 
 ## Usage
 
-Just tell your agent to build your design artifacts with Panache. For example:
+Give your agent the GitHub URL and tell it what you want to explore. For example:
 
+> Use Panache (https://github.com/docusketch/panache) to build a canvas for exploring this idea. Put each option in its own frame, side by side, so I can compare them and click into any one.
 
-> Use [Panache](docs/using-panache.md) to build a canvas for exploring this idea. Put each option in its own frame, side by side, so I can compare them and click into any one.
-
+See more in the [guide for agents](docs/using-panache.md)
 
 ## Benchmarks
 
@@ -159,4 +159,6 @@ Panache is very opinionated about performance but agnostic about most everything
 
 ## License
 
-Private review draft. No license granted yet.
+Copyright © 2026 DocuSketch.
+
+Licensed under the [MIT License](LICENSE).
