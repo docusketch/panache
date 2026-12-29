@@ -27,9 +27,9 @@ See more in the [guide for agents](docs/using-panache.md).
 
 | Metric | Raw HTML | Virtualized HTML | Canvas 2D |
 | --- | ---: | ---: | ---: |
-| Average FPS ↑ | 17.6–19.3 | 33.3–35.6 | **70.0** |
+| Average FPS ↑ (higher is better) | 17.6–19.3 | 33.3–35.6 | **70.0** |
+| Missed display frames ↓ (lower is better) | 3,565 / 4,843 | 2,522 / 5,024 | **0 / 4,806** |
 | Frames on time ↑ | 3.6–3.9% | 83.2–87.0% | **100.0%** |
-| Missed display frames ↓ | 3,565 / 4,843 | 2,522 / 5,024 | **0 / 4,806** |
 | Median gap (ms) ↓ | 43.0–57.1 | **14.3** | **14.3** |
 | 95th percentile gap (ms) ↓ | 99.9–100.0 | 114.2–128.6 | **15.2** |
 | 99th percentile gap (ms) ↓ | 100.9–114.2 | 272.3–300.0 | **15.3** |
