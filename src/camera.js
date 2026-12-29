@@ -1,28 +1,8 @@
-//   import { camera } from './camera.js'
-//   const cam = camera(view, world, { onMove, onRest })
-//
-// view is the window onto the canvas, an element with a size of its own; world is its child, as large as its content.
-// The camera owns every pan and zoom: two-finger pan and wheel, pinch and ⌘-scroll, drag on the background (anywhere
-// with the middle button or Space), the glide after a drag, the arrow keys, and touch.
-//
-// Keep layout work out of the camera loop:
-// - A pan or zoom is one change to the world's transform, once a frame. Nothing scrolls, and nothing is laid out.
-//   The view is not even a box the browser could scroll (camera.css): if it were, every frame would change how far.
-// - The world carries a paused animation that adds nothing. Chrome hands the transform of an element it counts as
-//   animating straight to the compositor; without it every frame rebuilds the page's layer list.
-// - The world has will-change, so a zoom scales what is already drawn instead of drawing it again at every scale
-//   (drawn again each frame, a zoom ran at a third of the display's rate on a Mac). Above 100% it is drawn sharp
-//   once the camera has rested.
-// - Under that animation Chrome culls nothing, so a change to the page that rebuilds its layer list paints the whole
-//   world. While the camera moves, change nothing but the transform of elements made direct() and text that keeps
-//   its box: no class on the world, nothing that changes size, nothing that changes what takes the pointer. onMove
-//   is for that little; everything else waits for onRest.
-// - While the camera moves a sheet lies over the world, so nothing under a still cursor is hovered as it slides by.
-//   The sheet is moved over the window and away, not switched: switching what takes the pointer is a rebuild.
-// - The wheel is the camera's wherever the cursor is, also over something in the world that scrolls, until a press
-//   inside such a thing enters it: then the wheel scrolls it, until the camera moves, a press lands outside it, or
-//   Escape. The scroll option has two other ways: 'off', the wheel always pans, and 'hover', it scrolls what the mouse
-//   has really moved onto since the camera last did.
+// The view clips the board. The world holds live HTML. Each animation frame moves
+// the world once and passes the same translation and scale to the preview renderer.
+// Keep layout reads and DOM changes out of onMove: rebuilding Chrome's layer list
+// during a gesture can repaint the entire board. Save that work for onRest.
+// The sheet intercepts hover while content moves under a stationary pointer.
 
 // A pinch arrives as a Ctrl wheel with deltaY = -100 ln(step): this rate tracks the fingers one to one. ⌘-scroll and
 // a mouse wheel send scroll distances, 100 a notch, so they get a quarter of it and ease to where they point: what
@@ -42,27 +22,18 @@ const LATCH_MS = 180
 const RETRY_MS = 3000
 const SCROLLS = ['off', 'enter', 'hover']
 
-// An element whose transform Chrome hands straight to the compositor: it carries a paused animation that adds nothing.
-// For what an artifact moves along with the camera (a tab that follows a row, a marker).
+// A paused, additive animation lets Chrome composite transforms without rebuilding layers.
 export const direct = (el) => {
   const a = el.animate({ transform: ['none', 'none'] }, { duration: 1e9, composite: 'add' })
   a.pause()
   return a
 }
 
-// camera(view, world, options): the camera's state is { x, y, s }, the world drawn at translate(x, y) scale(s) from
-// the view's top left corner.
-//   min, max    the scale's limits
-//   press       (target) => whether a left-button press there may start a drag (the background, not a control)
-//               'defer' keeps the click on the original target unless the pointer moves more than 4 CSS pixels
-//   onMove      (camera) after every frame the camera moved in
-//   onRest      (camera) once it has been still for REST_MS
-//   onGesture   () when a pan, zoom or drag by hand begins
-//   onZoomStart (world point, viewport pixel) before a pinch, wheel zoom or glide to detail
-//   scroll      what the wheel does over something in the world that scrolls: 'enter' (the default), it scrolls it
-//               once a press inside has entered it; 'hover', it scrolls it once the mouse has really moved since the
-//               camera last did; 'off', it pans the canvas all the same
-export const camera = (view, world, { min = 0.03, max = 3, press = () => true, onMove = () => {}, onRest = () => {}, onGesture = () => {}, onZoomStart, scroll = 'enter' } = {}) => {
+// The world is drawn at translate(x, y) scale(s) from the view's top left.
+export const camera = (view, world, {
+  min = 0.03, max = 3, scroll = 'enter', press = () => true,
+  onMove = () => {}, onRest = () => {},
+} = {}) => {
   const stop = new AbortController(), on = { signal: stop.signal }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const c = { x: 0, y: 0, s: 1 }
@@ -108,12 +79,17 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
   })
   sheet.after(...bars)
   const barLifts = bars.map(direct)
-  // l, t, w, h: the box to ring, in the view's own pixels; nothing: no ring.
-  const ringAt = (l, t, w, h) => {
-    const o = RING_GAP + RING_W, x0 = Math.round(l) - o, y0 = Math.round(t) - o, x1 = Math.round(l + w) + RING_GAP, y1 = Math.round(t + h) + RING_GAP
-    const across = `scale(${(x1 + RING_W - x0) / BAR}, ${RING_W / BAR})`, down = `scale(${RING_W / BAR}, ${(y1 + RING_W - y0) / BAR})`
-    const at = l === undefined ? null : [`translate(${x0}px, ${y0}px) ${across}`, `translate(${x1}px, ${y0}px) ${down}`, `translate(${x0}px, ${y1}px) ${across}`, `translate(${x0}px, ${y0}px) ${down}`]
-    bars.forEach((el, i) => { el.style.transform = at ? at[i] : RING_OFF })
+  const ringAt = (rect) => {
+    const left = Math.round(rect.left - rl) - RING_GAP - RING_W
+    const top = Math.round(rect.top - rt) - RING_GAP - RING_W
+    const right = Math.round(rect.right - rl) + RING_GAP
+    const bottom = Math.round(rect.bottom - rt) + RING_GAP
+    const across = `scale(${(right + RING_W - left) / BAR}, ${RING_W / BAR})`
+    const down = `scale(${RING_W / BAR}, ${(bottom + RING_W - top) / BAR})`
+    bars[0].style.transform = `translate(${left}px, ${top}px) ${across}`
+    bars[1].style.transform = `translate(${right}px, ${top}px) ${down}`
+    bars[2].style.transform = `translate(${left}px, ${bottom}px) ${across}`
+    bars[3].style.transform = `translate(${left}px, ${top}px) ${down}`
   }
   // What scrolls around an element of the world, innermost first, with the axes it has more content on. In a frame
   // the list ends with the frame's own document, when that scrolls. Read once per wheel gesture and per press.
@@ -148,7 +124,7 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
   const leave = () => {
     if (!entered) return
     entered = null
-    ringAt()
+    for (const bar of bars) bar.style.transform = RING_OFF
   }
   // Whether something scrolls anywhere inside a box (a frame: inside its document). Read at a press only.
   const scrollsWithin = (box) => {
@@ -177,8 +153,7 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
     if (entered === root) return
     entered = root
     // Read as a press lands, when the camera is still.
-    const r = root.getBoundingClientRect()
-    ringAt(r.left - rl, r.top - rt, r.width, r.height)
+    ringAt(root.getBoundingClientRect())
   }
   // A click in the world can replace what is under it (a prototype that draws its next screen). Once the click has
   // been handled (the frame after the release: a frame that its own click removes never hears of that click), what
@@ -228,7 +203,7 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
   // Input waits here: a pan in px, a pan to ease in (the arrow keys), the log of the zoom still to apply about a
   // point of the view, a throw (the glide after a drag), and a tween to a target.
   let panX = 0, panY = 0, easeX = 0, easeY = 0, zoomLeft = 0, zoomEase = false, zx = 0, zy = 0, thrown = null, tween = null
-  let raf = 0, last = 0, active = false, restTimer = 0, sheetTimer = 0, sharpTimer = 0
+  let raf = 0, last = 0, restTimer = 0, sheetTimer = 0, sharpTimer = 0
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame) }
   const clampS = (s) => Math.min(max, Math.max(min, s))
   // The world's edge may come as far in as the window's centre.
@@ -295,8 +270,6 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
   const rest = () => {
     // A drag that is held still has not rested.
     if (dragging || raf) { restTimer = setTimeout(rest, REST_MS); return }
-    active = false
-    zooming = false
     onRest(api)
     sharpTimer = setTimeout(sharpen, SHARP_MS - REST_MS)
   }
@@ -315,21 +288,11 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
   const gesture = () => {
     tween = thrown = null
     easeX = easeY = 0
-    if (!active) { active = true; onGesture() }
   }
 
   // ---- Wheel: a two-finger pan, a mouse wheel, a pinch, ⌘-scroll ----
 
-  let zooming = false
-  const prepareZoom = () => {
-    if (zooming || zoomLeft <= 0) return
-    zooming = true
-    onZoomStart?.(api.toWorld(zx, zy), { x: zx, y: zy })
-  }
-
-  // x, y: the cursor in the window's client coordinates (a frame's document reports its own; see frame()). f: the
-  // frame the event came from.
-  const wheel = (e, x = e.clientX, y = e.clientY, f = null) => {
+  const wheel = (e, f = null) => {
     if (!e.ctrlKey && !e.metaKey && inside(e, f)) return
     e.preventDefault()
     gesture()
@@ -338,8 +301,13 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
       const pinch = e.ctrlKey && !e.metaKey && e.deltaMode === 0 && Math.abs(d) < 40
       zoomLeft += -Math.max(-100, Math.min(100, d)) * (pinch ? PINCH : WHEEL)
       zoomEase = !pinch
-      zx = x - rl; zy = y - rt
-      prepareZoom()
+      zx = e.clientX - rl; zy = e.clientY - rt
+      // Only zoom needs the cursor's position in the parent document.
+      if (f) {
+        const r = f.getBoundingClientRect(), k = r.width / f.offsetWidth
+        zx = r.left + e.clientX * k - rl
+        zy = r.top + e.clientY * k - rt
+      }
     } else {
       // A line-mode wheel (a mouse on Firefox) counts 20 px a line; Shift turns a mouse wheel sideways.
       const k = e.deltaMode === 1 ? 20 : 1
@@ -349,7 +317,7 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
     }
     kick()
   }
-  view.addEventListener('wheel', (e) => wheel(e), { passive: false, signal: stop.signal })
+  view.addEventListener('wheel', wheel, { passive: false, signal: stop.signal })
   // Safari's trackpad pinch arrives as gesture events, not as a wheel with Ctrl.
   let gs = 1
   view.addEventListener('gesturestart', (e) => { e.preventDefault(); gs = 1 }, on)
@@ -359,7 +327,6 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
     zoomLeft += Math.log(e.scale / gs); zoomEase = false
     gs = e.scale
     zx = e.clientX - rl; zy = e.clientY - rt
-    prepareZoom()
     kick()
   }, on)
 
@@ -387,16 +354,12 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
     if (!drags) return
     // Pointer capture prevents the browser's normal focus transfer on the background.
     if (!f && !world.contains(e.target)) view.focus({ preventScroll: true })
-    const deferred = drags === 'defer'
     e.preventDefault()
-    const doc = e.target.ownerDocument, cap = deferred ? e.target : doc === document ? grip : doc.documentElement
+    const doc = e.target.ownerDocument, cap = doc === document ? grip : doc.documentElement
     cap.setPointerCapture(e.pointerId)
-    const startDrag = () => {
-      gesture()
-      dragging = true
-      sheetSet(true)
-    }
-    if (!deferred) startDrag()
+    gesture()
+    dragging = true
+    sheetSet(true)
     const held = e.button === 1 ? 4 : 1 // the button's bit in PointerEvent.buttons
     // Moves are passed on as steps, never as positions worked out from where the press landed: a zoom may land
     // during the drag.
@@ -409,11 +372,6 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
       drag.abort()
       dragging = false
       if (cap.hasPointerCapture(e.pointerId)) cap.releasePointerCapture(e.pointerId)
-      if (deferred && !travelled) {
-        // released() rechecks this point after the click has mounted the live frame.
-        if (ev?.type === 'pointerup' && mode === 'enter') pressAt = [ev.clientX, ev.clientY]
-        return
-      }
       if (travelled) draggedAt = performance.now()
       // The speed over the last 80 ms of the drag, in px/ms. A hand that had stopped before it let go throws nothing.
       const now = trail.at(-1), then = trail.find((p) => now[0] - p[0] <= 80) ?? now, dt = now[0] - then[0]
@@ -426,10 +384,6 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
       if (m.pointerId !== e.pointerId) return
       if (!(m.buttons & held)) return endDrag()
       if (m.screenX === x && m.screenY === y) return
-      if (deferred && !travelled) {
-        if (Math.hypot(m.screenX - x, m.screenY - y) <= 4) return
-        startDrag()
-      }
       panX -= m.screenX - x; panY -= m.screenY - y
       x = m.screenX; y = m.screenY
       travelled = true
@@ -480,7 +434,6 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
     panX -= b.cx - a.cx; panY -= b.cy - a.cy
     if (a.d && b.d) {
       zoomLeft += Math.log(b.d / a.d); zoomEase = false; zx = b.cx - rl; zy = b.cy - rt
-      prepareZoom()
     }
     kick()
   }, on)
@@ -575,7 +528,6 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
     glide: (to, ms = 320) => {
       thrown = null
       easeX = easeY = zoomLeft = 0
-      if (to.s >= c.s) onZoomStart?.(to, { x: vw / 2, y: vh / 2 })
       tween = { from: { s: c.s, ...api.centre() }, to: { ...to, s: clampS(to.s) }, ms: reduced.matches ? 0 : ms }
       kick()
     },
@@ -587,12 +539,7 @@ export const camera = (view, world, { min = 0.03, max = 3, press = () => true, o
     frame: (f) => {
       const d = f.contentDocument
       if (!d) return
-      d.addEventListener('wheel', (e) => {
-        // A wheel event that is the frame's own content's needs no place in the window, and none is measured for it.
-        if (!e.ctrlKey && !e.metaKey && inside(e, f)) return
-        const r = f.getBoundingClientRect(), k = r.width / f.offsetWidth
-        wheel(e, r.left + e.clientX * k, r.top + e.clientY * k, f)
-      }, { passive: false, signal: stop.signal })
+      d.addEventListener('wheel', (e) => wheel(e, f), { passive: false, signal: stop.signal })
       d.addEventListener('pointerdown', (e) => down(e, f), on)
       d.addEventListener('pointermove', stir, { capture: true, passive: true, signal: stop.signal })
       d.addEventListener('keydown', escape, on)
