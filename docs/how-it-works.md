@@ -4,21 +4,21 @@ Serve the repository [over HTTP](using-panache.md#start-with-two-frames) and ope
 
 ## Preparing a board
 
-`board(view, await prepare(frames), options)` returns the board controls used below. The optional third argument accepts `onSelect(frame)` to follow selection changes (no frame when deselected) and `renderer: '2d'` to force Canvas 2D.
+`board(view, await prepare(frames), options)` returns the board controls used below. The optional third argument accepts `onSelect(frame)` to follow selection changes (no frame when deselected). Panache always draws with Canvas 2D: it ignores the older `renderer` option and calls `onRenderer('2d')` once for code that checks.
 
 `prepare(frames)` groups matching dimensions and markup (or preview URL). It renders one initial preview per design with up to four jobs in flight. Distinct designs share a target of 24 million pixels, capped at 2× density and 2,048 pixels per side. The overview fits inside 3,072 × 3,072 pixels.
 
-While idle, the board renders sharper previews one at a time, up to 2× and 2,048 pixels per side. Visible designs take priority, starting near the center or where the pointer pauses in the overview. Camera movement cancels pending upgrades. Repeated placements share an upgrade, and distant upgrades make room for nearby ones. The extra cache holds at most eight million pixels, not counting GPU mipmaps, the original previews or live HTML.
+While idle, the board renders sharper previews one at a time, up to 2× and 2,048 pixels per side. Visible designs take priority, starting near the center or where the pointer pauses in the overview. Camera movement cancels pending upgrades. Repeated placements share an upgrade, and distant upgrades make room for nearby ones. The extra cache holds at most eight million pixels, not counting the original previews or live HTML.
 
 ## Moving the camera
 
 `camera.js` turns wheel, pointer, touch and keyboard input into one translation and scale per animation frame. `camera.css` clips the viewport without creating a scroll container. To zoom around a cursor, the camera keeps the same world point under that cursor as the scale changes.
 
-`board.js` uses the overview at a distance. Closer in, it draws only visible designs. Canvas 2D uses the same source images if WebGL 2 is unavailable or loses its context. Live HTML sits above the canvas. The renderer omits its preview or clears its rectangle from the overview so transparent areas don't show stale pixels. Use non-overlapping frames.
+`board.js` draws previews on one Canvas 2D canvas: the overview at a distance and, closer in, only visible designs. Live HTML sits above the canvas, which omits its preview or clears its rectangle from the overview so transparent areas don't show stale pixels. Use non-overlapping frames.
 
 When you zoom in, Panache predicts the viewport at reading size around your pointer or pinch. For a glide it knows the destination. It prepares up to eight nearby designs as inert HTML before the first zoom paint, without selecting them or calling `mount`.
 
-At the start of a pan at 40% zoom or closer, Panache prepares up to eight designs in the next viewport along your direction of travel. On longer pans, WebGL draws visible frames first, then uploads at most one upcoming texture per animation frame. It estimates the next eight frames of travel from the latest movement. This reuses existing previews without generating new images during a gesture.
+At the start of a pan at 40% zoom or closer, Panache prepares up to eight designs in the next viewport along your direction of travel. During a gesture the canvas draws existing previews and never generates new images.
 
 After 200 ms of stillness, Panache fills in visible HTML at 75% zoom or closer, or from 40% if the preview would stretch. It releases untouched frames outside the detail view. Frames with a supplied preview or an iframe wait for selection. Text outside the prediction can still look soft during motion.
 

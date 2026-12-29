@@ -1,7 +1,7 @@
 import { board, prepare } from '../src/board.js'
 import {
   assert, background, camState, centre, click, colour, drag, equal, frameCentre, keyDown, keyUp, mount, near, pixel,
-  press, rested, sameCam, settle, skip, solid, test, toScreen, type, until, wheel,
+  press, rested, sameCam, settle, solid, test, toScreen, type, until, wheel,
 } from './harness.js'
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255]
@@ -242,80 +242,74 @@ const retained = () => [
   solid('other', 480, 0, 'rgb(0,0,255)'),
 ]
 
-for (const renderer of ['webgl', '2d']) {
-  test(`zoom shows HTML without activating or retaining untouched frames (${renderer})`, async () => {
-    const frames = [0, 1].map(i => ({
-      id: i, x: i * 1600, y: 0, width: 320, height: 240,
-      html: `<button>Option ${i}</button>`,
-      mount() { throw Error('Zoom must not start the application') },
-    }))
-    const a = await mount(frames, { renderer })
-    for (const f of frames) {
-      a.cam.place(1.5, f.x + 160, 120)
-      await rested(a.cam)
-      equal(a.view.querySelectorAll('button').length, 1, 'only the visible frame has HTML')
-      equal(a.view.querySelector('button').textContent, `Option ${f.id}`, 'visible design')
-      equal(a.selections.length, 0, 'no selection on zoom')
-    }
-    a.cam.place(.2, 960, 120)
+test('zoom shows HTML without activating or retaining untouched frames', async () => {
+  const frames = [0, 1].map(i => ({
+    id: i, x: i * 1600, y: 0, width: 320, height: 240,
+    html: `<button>Option ${i}</button>`,
+    mount() { throw Error('Zoom must not start the application') },
+  }))
+  const a = await mount(frames)
+  for (const f of frames) {
+    a.cam.place(1.5, f.x + 160, 120)
     await rested(a.cam)
-    equal(a.view.querySelector('button'), null, 'overview released the untouched HTML')
-  })
+    equal(a.view.querySelectorAll('button').length, 1, 'only the visible frame has HTML')
+    equal(a.view.querySelector('button').textContent, `Option ${f.id}`, 'visible design')
+    equal(a.selections.length, 0, 'no selection on zoom')
+  }
+  a.cam.place(.2, 960, 120)
+  await rested(a.cam)
+  equal(a.view.querySelector('button'), null, 'overview released the untouched HTML')
+})
 
-  test(`changed frames keep their state through visits, zoom and update (${renderer})`, async () => {
-    const a = await mount(retained(), { renderer })
-    // Zoom out, then click the frame's preview.
-    const select = async id => {
-      a.cam.glide(a.board.fit())
-      await rested(a.cam)
-      await click(...frameCentre(a, id))
-      await rested(a.cam)
-      equal(a.selected?.id, id, `selection after clicking ${id}`)
-    }
-
-    await select('votes')
-    const button = a.view.querySelector('button')
-    await click(...centre(button))
-    equal(button.textContent, 'Votes: 1', 'button after one click')
-
-    await select('list')
-    const list = a.view.querySelector('ol')
-    list.scrollTop = 120
-    await new Promise(r => list.addEventListener('scroll', r, { once: true }))
-
-    await select('other')
+test('changed frames keep their state through visits, zoom and update', async () => {
+  const a = await mount(retained())
+  // Zoom out, then click the frame's preview.
+  const select = async id => {
     a.cam.glide(a.board.fit())
     await rested(a.cam)
-    assert(button.isConnected && list.isConnected, 'a changed frame was taken down')
-    equal(button.textContent, 'Votes: 1', 'button after visiting other frames and zooming out')
-    equal(list.scrollTop, 120, 'list scroll after visiting other frames and zooming out')
-    a.view.focus()
-    await press('Escape')
-    equal(a.selected, undefined, 'selection after Escape')
-    if (renderer === '2d') {
-      // The canvas must not show the old preview through a live frame.
-      equal(pixel(a, ...frameCentre(a, 'votes'))[3], 0, 'canvas alpha over the live votes frame')
-      colour(pixel(a, ...frameCentre(a, 'other')), BLUE, 'canvas over the visited, unchanged frame after Escape')
-    }
+    await click(...frameCentre(a, id))
+    await rested(a.cam)
+    equal(a.selected?.id, id, `selection after clicking ${id}`)
+  }
 
-    await select('votes')
-    equal(a.view.querySelector('button'), button, 'the votes frame was mounted again')
-    await click(...centre(button))
-    equal(button.textContent, 'Votes: 2', 'button after returning')
+  await select('votes')
+  const button = a.view.querySelector('button')
+  await click(...centre(button))
+  equal(button.textContent, 'Votes: 1', 'button after one click')
 
-    const [x0] = centre(button)
-    a.board.update(await prepare(retained().map(f => ({ ...f, x: f.x + 50 }))))
-    await settle(a.cam)
-    assert(button.isConnected && list.isConnected, 'update took down a frame whose design did not change')
-    equal(button.textContent, 'Votes: 2', 'button after update')
-    equal(list.scrollTop, 120, 'list scroll after update')
-    near(centre(button)[0] - x0, 50 * a.cam.s, 1, 'button moved with its frame')
-  })
-}
+  await select('list')
+  const list = a.view.querySelector('ol')
+  list.scrollTop = 120
+  await new Promise(r => list.addEventListener('scroll', r, { once: true }))
 
-// ---- Renderers ----
+  await select('other')
+  a.cam.glide(a.board.fit())
+  await rested(a.cam)
+  assert(button.isConnected && list.isConnected, 'a changed frame was taken down')
+  equal(button.textContent, 'Votes: 1', 'button after visiting other frames and zooming out')
+  equal(list.scrollTop, 120, 'list scroll after visiting other frames and zooming out')
+  a.view.focus()
+  await press('Escape')
+  equal(a.selected, undefined, 'selection after Escape')
+  // The canvas must not show the old preview through a live frame.
+  equal(pixel(a, ...frameCentre(a, 'votes'))[3], 0, 'canvas alpha over the live votes frame')
+  colour(pixel(a, ...frameCentre(a, 'other')), BLUE, 'canvas over the visited, unchanged frame after Escape')
 
-const probeWebGL = () => !!document.createElement('canvas').getContext('webgl2')
+  await select('votes')
+  equal(a.view.querySelector('button'), button, 'the votes frame was mounted again')
+  await click(...centre(button))
+  equal(button.textContent, 'Votes: 2', 'button after returning')
+
+  const [x0] = centre(button)
+  a.board.update(await prepare(retained().map(f => ({ ...f, x: f.x + 50 }))))
+  await settle(a.cam)
+  assert(button.isConnected && list.isConnected, 'update took down a frame whose design did not change')
+  equal(button.textContent, 'Votes: 2', 'button after update')
+  equal(list.scrollTop, 120, 'list scroll after update')
+  near(centre(button)[0] - x0, 50 * a.cam.s, 1, 'button moved with its frame')
+})
+
+// ---- Previews ----
 
 test('idle previews resolve fine detail without activating the frame', async () => {
   // A large second design reduces the initial density below half a pixel per CSS pixel.
@@ -328,7 +322,7 @@ test('idle previews resolve fine detail without activating the frame', async () 
     ctx.fillRect(x, 0, 1, 300)
   }
   const f = { ...solid('stripes', 0, 0, 'black'), preview: stripes.toDataURL() }
-  const a = await mount([f, solid('large', 500, 0, 'white', [10000, 10000])], { renderer: '2d' })
+  const a = await mount([f, solid('large', 500, 0, 'white', [10000, 10000])])
   a.cam.place(2, 100, 75)
   const [x, y] = frameCentre(a, 'stripes')
   await until(() => pixel(a, x, y)[0] > 245 && pixel(a, x + 1, y)[2] > 245, 'individual red and blue stripes')
@@ -339,8 +333,9 @@ test('idle previews resolve fine detail without activating the frame', async () 
   colour(pixel(a, x, y), [0, 128, 0, 255], 'updated design replaced cached pixels')
 })
 
-test('the 2D renderer draws previews at overview and detail scales', async () => {
-  const a = await mount(pair(), { renderer: '2d' })
+test('the canvas draws previews at overview and detail scales', async () => {
+  // A WebGL request from older callers still draws with, and reports, Canvas 2D.
+  const a = await mount(pair(), { renderer: 'webgl' })
   equal(a.renderers.join(), '2d', 'renderers')
   colour(pixel(a, ...frameCentre(a, 'red')), RED, 'red frame at fit')
   colour(pixel(a, ...frameCentre(a, 'blue')), BLUE, 'blue frame at fit')
@@ -350,33 +345,4 @@ test('the 2D renderer draws previews at overview and detail scales', async () =>
   colour(pixel(a, ...toScreen(a, 100, 75)), RED, 'red frame zoomed in')
   colour(pixel(a, ...toScreen(a, 340, 75)), BLUE, 'blue frame zoomed in')
   equal(pixel(a, ...toScreen(a, 220, 75))[3], 0, 'canvas alpha in the gap between frames zoomed in')
-})
-
-test('a board falls back to 2D when WebGL 2 is unavailable', async () => {
-  const original = HTMLCanvasElement.prototype.getContext
-  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
-    return kind === 'webgl2' ? null : original.call(this, kind, ...rest)
-  }
-  let a
-  try { a = await mount(pair()) } finally { HTMLCanvasElement.prototype.getContext = original }
-  equal(a.renderers.join(), '2d', 'renderers')
-  colour(pixel(a, ...frameCentre(a, 'red')), RED, 'red frame drawn by the fallback')
-})
-
-test('a board switches to 2D when its WebGL context is lost', async () => {
-  if (!probeWebGL()) skip('WebGL 2 is unavailable in this browser')
-  // Stay in the overview so the pixels under test belong to the canvas, not the HTML overlay.
-  const a = await mount(pair(), { width: 340 })
-  await rested(a.cam)
-  equal(a.renderers.join(), 'webgl', 'renderers at start')
-  a.view.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()
-  await until(() => a.renderers.length === 2, 'the 2D renderer')
-  equal(a.renderers.join(), 'webgl,2d', 'renderers after context loss')
-  equal(a.view.querySelectorAll('canvas').length, 1, 'canvases in the view')
-  colour(pixel(a, ...frameCentre(a, 'red')), RED, 'red frame after context loss')
-  const a0 = camState(a)
-  await wheel(...background(a), 20, 0)
-  await settle(a.cam)
-  near(a.cam.x, a0.x - 20, 0.5, 'the board still pans')
-  colour(pixel(a, ...frameCentre(a, 'blue')), BLUE, 'blue frame after a pan on the 2D renderer')
 })

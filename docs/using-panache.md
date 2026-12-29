@@ -4,7 +4,7 @@ Keep your design in HTML. Panache draws previews while you explore the board and
 
 ## Start with two frames
 
-Keep the four files in [src](../src/) together. Save this as `index.html` beside `src/` in your own project. Run `python3 -m http.server 8000` there and open `http://localhost:8000/`. No build step is required.
+Keep the three files in [src](../src/) together. Save this as `index.html` beside `src/` in your own project. Run `python3 -m http.server 8000` there and open `http://localhost:8000/`. No build step is required.
 
 ```html
 <!doctype html>

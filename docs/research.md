@@ -12,7 +12,7 @@ The tour is what a person does with a trackpad. It pinches from the whole board 
 
 - Raw HTML mounts every frame and moves one parent with a CSS transform.
 - Virtualized HTML starts with the same DOM. On every camera move it detaches groups more than one viewport away and reattaches them on return. Each phone group and each mixed design is a group.
-- Canvas 2D runs `prepare` and `board` with `renderer: '2d'`. The benchmark never creates a WebGL context.
+- Canvas 2D runs `prepare` and `board`. The benchmark checks that the board reports `2d`.
 
 ## What makes the comparison fair
 
@@ -146,7 +146,7 @@ We ran the same six-second zoom from 3% to 100% and back on an earlier board of 
 
 One run per strategy, Chrome 159 on an Apple M4 Pro, 1,974 × 1,064 CSS pixels at 2×. These are animation callback timings from the original tiled board. The included benchmark uses a different scene and generates previews from HTML.
 
-### Why WebGL 2 is the default
+### Why the prototype used WebGL 2
 
 We chose WebGL 2 because it sustained higher frame rates on the original phone board and the same reviewer preferred it in two blind zoom tours. Canvas 2D was the simpler first choice. In the initial 2,926 × 1,436 test, both renderers averaged 70 fps with a worst gap of 15 ms. The smaller viewport in the six-second sweep above showed a difference: 120 fps for WebGL 2 versus 110 for Canvas 2D.
 
@@ -159,9 +159,9 @@ The final tour went from 5% to 150% and back on the same M4 Pro at 1,974 × 1,06
 | WebGL 2 | 118 | 1 / 1,070 | 42 ms |
 | Canvas 2D | 112 | 5 / 1,016 | 34 ms |
 
-WebGL 2 had fewer slow intervals, but Canvas 2D had the shorter worst pause. These [original measurements](https://github.com/docusketch/artifacts/blob/701d507bef574a2d1d084c591917356f82ae407c/2026-12-28-canvas-research/results.json) and [blind comparisons](https://ampcode.com/threads/T-08839851-38ca-4bef-8943-ac49e65d001e) describe one reviewer and a tiled prototype. On the current library, both renderers reached 70 fps on all seven Mac boards. Canvas 2D was faster with software WebGL on Linux.
+WebGL 2 had fewer slow intervals, but Canvas 2D had the shorter worst pause. These [original measurements](https://github.com/docusketch/artifacts/blob/701d507bef574a2d1d084c591917356f82ae407c/2026-12-28-canvas-research/results.json) and [blind comparisons](https://ampcode.com/threads/T-08839851-38ca-4bef-8943-ac49e65d001e) describe one reviewer and a tiled prototype. In the later four-way suite, both renderers reached 70 fps on all seven Mac boards. Canvas 2D was faster than software WebGL on Linux.
 
-Panache falls back to Canvas 2D if WebGL 2 is unavailable or loses its context. To try it directly, pass `renderer: '2d'` in the [board options](how-it-works.md#preparing-a-board).
+On the 762-design blind tour, both renderers also averaged 119.7–119.9 fps over two rounds on the M4 Pro’s built-in display. Panache now uses Canvas 2D alone.
 
 ### Why keep changed frames live?
 

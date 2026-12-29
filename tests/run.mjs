@@ -34,8 +34,7 @@ profile = await mkdtemp(join(tmpdir(), 'panache-tests-'))
 browser = spawn(chrome, [
   '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--mute-audio', '--hide-scrollbars',
-  // Software WebGL 2, so the WebGL renderer and its context loss run on machines without a GPU.
-  '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=1280,800', 'about:blank',
+  '--window-size=1280,800', 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'pipe'] })
 const endpoint = await new Promise((ok, no) => {
   let log = ''

@@ -249,8 +249,7 @@
     if (mode === 'canvas') {
       const scene = await prepare(list)
       entry.previews = performance.now() - start
-      // Always Canvas 2D: this benchmark never creates a WebGL context.
-      entry.canvas = board(view, scene, { renderer: '2d', onRenderer: name => entry.used.push(name) })
+      entry.canvas = board(view, scene, { onRenderer: name => entry.used.push(name) })
       entry.world = view.querySelector('.cam-world')
     } else {
       entry.canvas = live(view, list, mode === 'virtual')

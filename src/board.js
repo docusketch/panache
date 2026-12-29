@@ -1,5 +1,4 @@
 import { camera } from './camera.js'
-import { canvas2d, webgl } from './surface.js'
 
 // Charge the upgrade budget for the exact pixels raster will allocate.
 function rasterSize({ width, height }, density) {
@@ -112,14 +111,19 @@ export async function prepare(frames) {
   return { frames, width, height, previews, overview, scale }
 }
 
-export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRenderer } = {}) {
+export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
   let { frames, width, height, overview, previews, scale } = scene
   const stop = new AbortController(), events = { signal: stop.signal }
   const world = document.createElement('div')
   world.style.cssText = `width:${width}px;height:${height}px;pointer-events:none`
   view.append(world)
-  let canvas, screen, base, selected, pressed
-  const textures = new Map()
+  const canvas = document.createElement('canvas')
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
+  const ctx = canvas.getContext('2d')
+  view.prepend(canvas)
+  // Callers written when a board could also draw with WebGL still learn the renderer.
+  onRenderer?.('2d')
+  let selected, pressed
   const live = new Map()
   const sharp = new Map()
   let warming, hoverTimer
@@ -143,11 +147,7 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       wanted.set(image, f)
       remaining -= w * h
     }
-    for (const [image, texture] of sharp) {
-      if (wanted.has(image)) continue
-      screen.free(texture)
-      sharp.delete(image)
-    }
+    for (const image of sharp.keys()) if (!wanted.has(image)) sharp.delete(image)
     const queue = [...wanted].filter(([image]) => !sharp.has(image))
     const schedule = () => {
       if (!queue.length || signal.aborted) return
@@ -160,7 +160,7 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       try {
         const bitmap = await raster(f, 2, signal)
         if (signal.aborted) return
-        sharp.set(image, screen.upload(bitmap))
+        sharp.set(image, bitmap)
         if (visible(f) && !live.has(f.id) && f.width * cam.s * Math.min(devicePixelRatio, 2) > image.width) draw(cam)
       } catch {
         // A cancelled or unavailable upgrade leaves the original preview intact.
@@ -170,71 +170,29 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     schedule()
   }
 
-  function surface(gpu) {
-    warming?.abort()
-    sharp.clear()
-    canvas?.remove()
-    canvas = document.createElement('canvas')
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
-    if (gpu) {
-      try { screen = webgl(canvas) } catch { return surface(false) }
-      canvas.addEventListener('webglcontextlost', () => { surface(false); draw(cam); warm() }, events)
-    } else screen = canvas2d(canvas)
-    textures.clear()
-    base = screen.upload(overview)
-    view.prepend(canvas)
-    onRenderer?.(gpu ? 'webgl' : '2d')
-  }
-  surface(renderer === 'webgl')
-
-  // A visible placement may already have uploaded the image we picked for preloading.
-  function textureFor(image) {
-    if (!textures.has(image)) textures.set(image, screen.upload(image))
-    return textures.get(image)
-  }
-
-  let lastX, lastY, lastScale
   function draw(c) {
     const d = Math.min(devicePixelRatio, 2), k = c.s * d
     const x = Math.round(c.x * d), y = Math.round(c.y * d)
     const w = Math.round(c.vw * d), h = Math.round(c.vh * d)
-    // Project eight frames ahead only during a pan. Zoom also moves the origin.
-    const aheadX = k === lastScale ? (lastX - x) * 8 : 0
-    const aheadY = k === lastScale ? (lastY - y) * 8 : 0
-    lastX = x; lastY = y; lastScale = k
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-    screen.begin()
+    ctx.clearRect(0, 0, w, h)
     if (k <= scale || (width * k <= w * 2 && height * k <= h * 2 && scale < 1)) {
-      screen.draw(base, x, y, width * k, height * k)
+      ctx.drawImage(overview, x, y, width * k, height * k)
       // A transparent part of a live frame must not reveal its old preview.
       for (const { frame: f } of live.values()) {
         const l = Math.floor(x + f.x * k), t = Math.floor(y + f.y * k)
-        screen.erase(l, t, Math.ceil(x + (f.x + f.width) * k) - l, Math.ceil(y + (f.y + f.height) * k) - t)
+        ctx.clearRect(l, t, Math.ceil(x + (f.x + f.width) * k) - l, Math.ceil(y + (f.y + f.height) * k) - t)
       }
       return
     }
-    // During a long pan, upload at most one upcoming texture after visible work.
-    let next, nearest = Infinity
     for (const f of frames) {
       if (live.has(f.id)) continue
       const l = x + f.x * k, t = y + f.y * k
-      const r = l + f.width * k, b = t + f.height * k
-      if (l >= w || t >= h || r <= 0 || b <= 0) {
-        if (!aheadX && !aheadY) continue
-        if (l >= w + aheadX || r <= aheadX || t >= h + aheadY || b <= aheadY) continue
-        const gap = Math.max(l - w, -r, t - h, -b)
-        if (gap >= nearest) continue
-        const image = previews.get(f)
-        if (textures.has(image) || sharp.has(image)) continue
-        next = image
-        nearest = gap
-        continue
-      }
+      if (l >= w || t >= h || l + f.width * k <= 0 || t + f.height * k <= 0) continue
       const image = previews.get(f)
       const high = f.width * k > image.width && sharp.get(image)
-      screen.draw(high || textureFor(image), l, t, f.width * k, f.height * k)
+      ctx.drawImage(high || image, l, t, f.width * k, f.height * k)
     }
-    if (next) textureFor(next)
   }
 
   // Prediction and zoom can show native text. Only selection runs mount.
@@ -381,7 +339,6 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
     cam, focus, fit,
     update(next) {
       warming?.abort()
-      for (const texture of sharp.values()) screen.free(texture)
       sharp.clear()
       const byId = new Map(next.frames.map(f => [f.id, f]))
       for (const [id, entry] of live) {
@@ -393,11 +350,7 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
           entry.node.style.top = `${f.y}px`
         } else removeLive(id, entry)
       }
-      for (const texture of textures.values()) screen.free(texture)
-      textures.clear()
-      screen.free(base)
       ;({ frames, width, height, overview, previews, scale } = next)
-      base = screen.upload(overview)
       world.style.width = `${width}px`
       world.style.height = `${height}px`
       if (selected && live.has(selected.id)) selected = byId.get(selected.id)
@@ -409,11 +362,9 @@ export function board(view, scene, { renderer = 'webgl', onMove, onSelect, onRen
       clearTimeout(hoverTimer)
       warming?.abort()
       sharp.clear()
-      textures.clear()
       stop.abort()
       resize.disconnect()
       cam.destroy()
-      screen.close?.()
       live.clear()
       canvas.remove()
       world.remove()
