@@ -34,6 +34,8 @@ profile = await mkdtemp(join(tmpdir(), 'panache-tests-'))
 browser = spawn(chrome, [
   '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--mute-audio', '--hide-scrollbars',
+  // Time is simulated (clock.js), so frames need not wait for a display.
+  '--disable-gpu-vsync', '--disable-frame-rate-limit',
   '--window-size=1280,800', 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'pipe'] })
 const endpoint = await new Promise((ok, no) => {

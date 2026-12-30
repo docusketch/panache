@@ -1,7 +1,8 @@
 import { board, prepare } from '../src/board.js'
 import {
-  assert, background, camState, centre, click, colour, drag, equal, frameCentre, hideTab, keyDown, keyUp, mount, near,
-  pixel, press, rested, sameCam, settle, showTab, shown, skip, sleep, solid, test, toScreen, type, until, wheel,
+  CTRL, assert, background, camState, centre, click, colour, drag, equal, frameCentre, frames, hideTab, idle, keyDown,
+  keyUp, mount, move, near, pixel, press, rested, sameCam, setDensity, settle, showTab, shown, skip, sleep, solid,
+  test, toScreen, touch, type, until, wheel,
 } from './harness.js'
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255]
@@ -20,6 +21,7 @@ test('prepare rejects scenes it cannot lay out', async () => {
   await rejects([solid('a', 0, 0, 'red'), solid('a', 300, 0, 'red')], 'duplicate frame ID: a')
   await rejects([{ ...solid('a', 0, 0, 'red'), width: 0 }], 'Invalid bounds: a')
   await rejects([{ ...solid('a', 0, 0, 'red'), x: -1 }], 'Invalid bounds: a')
+  await rejects([{ ...solid('a', 0, 0, 'red'), y: NaN }], 'Invalid bounds: a')
   const scene = await prepare([solid('a', 10, 20, 'red'), solid('b', 300, 0, 'red', [100, 400])])
   equal(scene.width, 400, 'scene width')
   equal(scene.height, 400, 'scene height')
@@ -113,12 +115,12 @@ test('destroy removes everything the board added and stops listening', async () 
   const moves = a.moves, selections = a.selections.length
   await click(...centre(plain))
   await wheel(...centre(plain), 40, 40)
-  await wheel(...centre(plain), 0, -100, 2)
+  await wheel(...centre(plain), 0, -100, CTRL)
   plain.focus()
   await press('ArrowRight')
   await press('Escape')
   dispatchEvent(new Event('resize'))
-  await new Promise(r => setTimeout(r, 700)) // past every rest and sheet timer
+  await sleep(700) // past every rest and sheet timer
   equal(a.moves, moves, 'onMove calls after destroy')
   equal(a.selections.length, selections, 'onSelect calls after destroy')
 
@@ -161,8 +163,10 @@ test('the wheel and a background drag pan the camera', async () => {
   const a = await mount(pair())
   const [bx, by] = background(a)
   const a0 = camState(a)
+  a.moves = 0
   await wheel(bx, by, 30, 50)
   await settle(a.cam)
+  assert(a.moves > 0, 'onMove was not called')
   near(a.cam.x, a0.x - 30, 0.5, 'x after the wheel')
   near(a.cam.y, a0.y - 50, 0.5, 'y after the wheel')
   equal(a.cam.s, a0.s, 'scale after the wheel')
@@ -190,7 +194,7 @@ test('pinching away from centre prepares the target before the first zoom paint'
   a.view.addEventListener('wheel', () => requestAnimationFrame(() => {
     first = [...a.view.querySelectorAll('[inert] button')].map(b => b.textContent)
   }), { once: true })
-  await wheel(...frameCentre(a, 26), 0, -20, 2)
+  await wheel(...frameCentre(a, 26), 0, -20, CTRL)
   await until(() => first && a.cam.s > start, 'first pinch frame')
   assert(first.includes('Frame 26'), 'the design under the pointer was still a preview')
   assert(!first.includes('Frame 15'), 'prepared the centre instead of the pointer neighborhood')
@@ -198,19 +202,37 @@ test('pinching away from centre prepares the target before the first zoom paint'
   equal(a.view.querySelector('button'), null, 'an aborted zoom left detail on the overview')
 })
 
+test('zooming into a wall of small frames prepares only the eight nearest the pointer', async () => {
+  const frames = Array.from({ length: 100 }, (_, i) => ({
+    id: i, x: i % 10 * 30, y: Math.floor(i / 10) * 30, width: 20, height: 20, html: `<b>${i}</b>`,
+  }))
+  const a = await mount(frames)
+  await rested(a.cam)
+  a.cam.place(.3, 150, 150)
+  await rested(a.cam)
+  const target = toScreen(a, 8 * 30 + 10, 2 * 30 + 10) // frame 28, near the right edge
+  await wheel(...target, 0, -10, CTRL)
+  await settle(a.cam)
+  const ready = [...a.view.querySelectorAll('b')].map(b => Number(b.textContent))
+  equal(ready.length, 8, 'frames prepared')
+  // Its four neighbours are 20 px from the pointer and its diagonals about 28; anything else is 50 or more.
+  for (const id of [28, 18, 38, 27, 29]) assert(ready.includes(id), `frame ${id}, beside the pointer, was not prepared`)
+  for (const id of ready) assert([17, 18, 19, 27, 28, 29, 37, 38, 39].includes(id), `frame ${id} was prepared, but is not near the pointer`)
+})
+
 test('Ctrl-wheel zooms about the cursor and stops at the limit', async () => {
   const a = await mount(pair())
   const [px, py] = frameCentre(a, 'red')
   const r = a.view.getBoundingClientRect()
   const before = a.cam.toWorld(px - r.left, py - r.top), s0 = a.cam.s
-  await wheel(px, py, 0, -100, 2)
+  await wheel(px, py, 0, -100, CTRL)
   await settle(a.cam)
   near(a.cam.s / s0, Math.exp(0.25), 1e-6, 'zoom factor of one wheel notch')
   const after = a.cam.toWorld(px - r.left, py - r.top)
   near(after.x, before.x, 1 / a.cam.s, 'world x under the cursor')
   near(after.y, before.y, 1 / a.cam.s, 'world y under the cursor')
 
-  for (let i = 0; i < 8; i++) await wheel(px, py, 0, -100, 2)
+  for (let i = 0; i < 8; i++) await wheel(px, py, 0, -100, CTRL)
   await settle(a.cam)
   equal(a.cam.s, 3, 'scale at the upper limit')
 })
@@ -225,6 +247,48 @@ test('focus glides a frame to the centre of the view', async () => {
   near(c.y, f.y + f.height / 2, 0.5, 'centre y')
   near(a.cam.s, Math.min(1.5, 0.83 * a.cam.vw / f.width, 0.8 * a.cam.vh / f.height), 1e-6, 'scale')
   equal(a.selected, f, 'selection')
+})
+
+// ---- Selection ----
+
+test('a click or tap selects the frame under it, and the gap between frames selects nothing', async () => {
+  const a = await mount([solid('red', 0, 0, 'red'), solid('blue', 240, 100, 'blue')])
+  const fit = async () => { a.cam.place(1, 220, 125); await rested(a.cam) }
+  // Just inside each edge of the blue frame, then just outside.
+  for (const [x, y, id] of [[241, 175, 'blue'], [439, 175, 'blue'], [340, 101, 'blue'], [340, 249, 'blue'],
+    [238, 175], [442, 175], [340, 98], [340, 252], [199, 75, 'red'], [220, 75]]) {
+    await fit()
+    await click(...toScreen(a, x, y))
+    equal(a.selected?.id, id, `selection after a click at ${x}, ${y}`)
+    a.board.focus(a.frames[id === 'red' ? 1 : 0]) // so the next click has a different selection to change
+  }
+  await fit()
+  await touch('touchStart', toScreen(a, 340, 175))
+  await touch('touchEnd')
+  equal(a.selected?.id, 'blue', 'selection after a tap')
+  await fit()
+  const [x, y] = toScreen(a, 100, 75), count = a.selections.length
+  await touch('touchStart', [x, y], [x + 60, y])
+  await touch('touchMove', [x - 40, y], [x + 100, y])
+  await frames(1)
+  await touch('touchEnd')
+  await settle(a.cam)
+  equal(a.selections.length, count, 'selection calls after a pinch over the red frame')
+})
+
+test('the selected frame is deselected once it is out of view', async () => {
+  const a = await mount([solid('red', 1500, 1500, 'red'), solid('corner', 3000, 3000, 'blue')])
+  // The frame is 200 x 150 and the view 560 x 420, so at 100% it leaves view 380 and 285 px from its centre.
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [far, kept] of [[.97, true], [1.03, false]]) {
+      a.board.focus(a.frames[0])
+      await rested(a.cam)
+      equal(a.selected?.id, 'red', 'selection after focus')
+      a.cam.place(1, 1600 + dx * 380 * far, 1575 + dy * 285 * far)
+      await rested(a.cam)
+      equal(a.selected?.id, kept ? 'red' : undefined, `selection ${kept ? 'just in' : 'just out of'} view, toward ${dx}, ${dy}`)
+    }
+  }
 })
 
 // ---- State retention ----
@@ -309,6 +373,57 @@ test('changed frames keep their state through visits, zoom and update', async ()
   near(centre(button)[0] - x0, 50 * a.cam.s, 1, 'button moved with its frame')
 })
 
+test('update rebuilds a changed design and drops a removed one', async () => {
+  const make = (height, html = '<input>') => [{ id: 'form', x: 0, y: 0, width: 200, height, html }, solid('blue', 240, 0, 'blue')]
+  const a = await mount(make(150))
+  const edit = async () => {
+    a.board.focus(a.frames[0])
+    await rested(a.cam)
+    const input = a.view.querySelector('input')
+    await click(...centre(input))
+    await type('x')
+    equal(input.value, 'x', 'typed text')
+    return input
+  }
+  let input = await edit()
+  for (const [label, next] of [['height', make(180)], ['markup', make(180, '<input title="new">')]]) {
+    a.frames = next
+    a.board.update(await prepare(next))
+    await rested(a.cam)
+    assert(!input.isConnected, `a design with a new ${label} kept its old HTML`)
+    input = await edit()
+  }
+  a.board.update(await prepare(make(180).slice(1)))
+  await rested(a.cam)
+  assert(!input.isConnected, 'a removed frame kept its HTML')
+  equal(a.selected, undefined, 'selection after its frame was removed')
+})
+
+test('a frame with an iframe stays loaded after a visit and passes gestures to the board', async () => {
+  const preview = document.createElement('canvas').toDataURL()
+  const a = await mount([
+    { id: 'page', x: 0, y: 0, width: 300, height: 200, preview,
+      html: '<iframe style="width:100%;height:100%;border:0" srcdoc="<body style=height:900px>Page"></iframe>' },
+    solid('blue', 340, 0, 'rgb(0,0,255)', [300, 200]),
+  ])
+  await rested(a.cam)
+  equal(a.view.querySelector('iframe'), null, 'iframe before selection')
+  a.board.focus(a.frames[0])
+  const page = a.view.querySelector('iframe')
+  await new Promise(r => page.addEventListener('load', r, { once: true }))
+  await rested(a.cam)
+  const loaded = page.contentDocument, [x, y] = centre(page), s = a.cam.s
+  await wheel(x, y, 0, -20, CTRL)
+  await settle(a.cam)
+  near(a.cam.s, s * Math.exp(0.2), 1e-6, 'board scale after a pinch over the iframe')
+  a.board.focus(a.frames[1])
+  await rested(a.cam)
+  a.cam.glide(a.board.fit())
+  await rested(a.cam)
+  equal(a.view.querySelector('iframe'), page, 'iframe after a visit elsewhere')
+  equal(page.contentDocument, loaded, 'the page inside it')
+})
+
 // ---- Marks over frames ----
 
 test('marks drawn over frames stay on top of previews and live HTML', async () => {
@@ -333,12 +448,12 @@ test('marks drawn over frames stay on top of previews and live HTML', async () =
   a.cam.place(.42, 1000, 750)
   await rested(a.cam)
   equal(inserted(), 0, 'live frames before the pinch')
-  await wheel(...toScreen(a, 1000, 750), 0, -20, 2)
+  await wheel(...toScreen(a, 1000, 750), 0, -20, CTRL)
   await until(inserted, 'HTML predicted by the pinch')
   await check('as a pinch inserts live HTML')
   // In and out across the scales where live HTML comes and goes, looking at every step, not only at rest.
   for (let i = 0; i < 40; i++) {
-    await wheel(...toScreen(a, 1000, 750), 0, i % 20 < 10 ? 20 : -20, 2)
+    await wheel(...toScreen(a, 1000, 750), 0, i % 20 < 10 ? 20 : -20, CTRL)
     colour(await shown(...toScreen(a, 1000, 750)), GREEN, `mark during zoom step ${i}`)
     if (i % 10 === 9) await rested(a.cam)
   }
@@ -354,12 +469,9 @@ test('marks drawn over frames stay on top of previews and live HTML', async () =
   equal(inserted(), 0, 'live frames back at overview')
   await check('back at overview')
 
-  // Chrome paints right after an animation callback, so a glide must not insert HTML there without its marks.
-  const alone = await new Promise(resolve => requestAnimationFrame(() => {
-    a.cam.glide({ x: 1000, y: 750, s: 1 })
-    resolve(inserted() > 0)
-  }))
-  assert(!alone, 'a glide inserted HTML before the marks could be drawn over it')
+  // Chrome can paint before the glide's first frame, so the glide must not insert HTML until then, without its marks.
+  a.cam.glide({ x: 1000, y: 750, s: 1 })
+  equal(inserted(), 0, 'live frames before the marks could be drawn over them')
   await until(inserted, 'HTML predicted by the glide')
   await check('as a glide inserts live HTML')
 
@@ -478,4 +590,110 @@ test('previews prepared in a hidden tab keep the page styles', async () => {
     const a = await mounting
     colour(pixel(a, ...frameCentre(a, 'styled')), BLUE, 'frame styled by the page')
   } finally { style.remove() }
+})
+
+// ---- Large boards ----
+
+// Bigger than the 3072 px overview, so the board is drawn at more than one scale and from more than one source.
+const large = () => [
+  solid('red', 0, 0, 'rgb(255,0,0)', [1000, 800]),
+  solid('blue', 5000, 1000, 'rgb(0,0,255)', [1000, 1000]),
+  { ...solid('button', 2400, 700, 'white', [600, 900]), html: '<button style="width:300px;height:200px">Press</button>' },
+]
+// The canvas shows a frame's colour just inside its edges and nothing just outside.
+const edges = (t, f, expected, label) => {
+  const inset = 3 / t.cam.s, [l, r, u, d] = [f.x, f.x + f.width, f.y, f.y + f.height], x = (l + r) / 2, y = (u + d) / 2
+  for (const [side, px, py, dx, dy] of [['left', l, y, 1, 0], ['right', r, y, -1, 0], ['top', x, u, 0, 1], ['bottom', x, d, 0, -1]]) {
+    colour(pixel(t, ...toScreen(t, px + dx * inset, py + dy * inset)), expected, `${label}, inside its ${side} edge`)
+    equal(pixel(t, ...toScreen(t, px - dx * inset, py - dy * inset))[3], 0, `alpha of ${label}, outside its ${side} edge`)
+  }
+}
+
+for (const density of [1, 2]) test(`a large board draws every frame in its place at every scale, at ${density}x pixel density`, async () => {
+  setDensity(density)
+  const a = await mount(large())
+  equal(a.view.querySelector('canvas').width, 560 * density, 'canvas pixels across the view')
+  await rested(a.cam)
+  const [red, blue] = a.frames
+  for (const [name, s] of [['overview', a.cam.s], ['enlarged overview', .25], ['single previews', .6]]) {
+    for (const [f, expected] of [[red, RED], [blue, BLUE]]) {
+      // Wide enough at .25 to show a whole frame; at .6 look at two opposite corners instead.
+      if (s < .3) {
+        a.cam.place(s, f.x + f.width / 2, f.y + f.height / 2)
+        edges(a, f, expected, `the ${f.id} frame, ${name}`)
+        continue
+      }
+      for (const [cx, cy, sign] of [[f.x, f.y, 1], [f.x + f.width, f.y + f.height, -1]]) {
+        a.cam.place(s, cx, cy)
+        const d = sign * 3 / s
+        colour(pixel(a, ...toScreen(a, cx + d, cy + d)), expected, `the ${f.id} frame inside its corner, ${name}`)
+        equal(pixel(a, ...toScreen(a, cx - d, cy + d))[3], 0, `alpha beside the ${f.id} frame, ${name}`)
+        equal(pixel(a, ...toScreen(a, cx + d, cy - d))[3], 0, `alpha above or below the ${f.id} frame, ${name}`)
+      }
+    }
+  }
+})
+
+test('the overview leaves a hole exactly where a live frame is', async () => {
+  const frames = large()
+  // Touching neighbours show if the hole is too big; the frame's own preview shows if it is too small.
+  frames.push(solid('left', 1800, 700, 'rgb(255,0,0)', [600, 900]), solid('below', 2400, 1600, 'rgb(0,0,255)', [600, 400]))
+  const a = await mount(frames)
+  a.board.focus(frames[2])
+  await rested(a.cam)
+  await click(...centre(a.view.querySelector('button')))
+  for (const s of [a.board.fit().s, .3]) {
+    a.cam.place(s, 2400, 1600)
+    await rested(a.cam)
+    const d = 3 / s
+    assert(a.view.querySelector('button'), 'the pressed frame was taken down')
+    for (const [x, y] of [[2400 + d, 700 + d], [3000 - d, 700 + d], [2400 + d, 1600 - d], [3000 - d, 1600 - d]])
+      if (s < .1 || y > 1000) equal(pixel(a, ...toScreen(a, x, y))[3], 0, `canvas alpha in the live frame at ${x}, ${y}`)
+    colour(pixel(a, ...toScreen(a, 2400 - d, 1500)), RED, 'the neighbour to the left')
+    colour(pixel(a, ...toScreen(a, 2700, 1600 + d)), BLUE, 'the neighbour below')
+  }
+})
+
+test('a board redraws to fit when its container changes size', async () => {
+  const a = await mount(pair())
+  await rested(a.cam)
+  a.view.style.width = '300px'
+  a.view.style.height = '500px'
+  const canvas = a.view.querySelector('canvas')
+  await until(() => canvas.width === 300 && canvas.height === 500, 'the canvas to take the new size')
+  a.cam.glide(a.board.fit())
+  await rested(a.cam)
+  near(a.cam.s, .9 * 300 / 440, 1e-6, 'scale that fits the new size')
+  colour(pixel(a, ...frameCentre(a, 'blue')), BLUE, 'blue frame at the new size')
+})
+
+test('previews sharpen first where the pointer pauses', async () => {
+  const stripedAt = (id, x, on, off) => {
+    const image = document.createElement('canvas')
+    image.width = 2000
+    image.height = 1
+    const ctx = image.getContext('2d')
+    for (let i = 0; i < 2000; i++) { ctx.fillStyle = i % 2 ? on : off; ctx.fillRect(i, 0, 1, 1) }
+    return { ...solid(id, x, 0, 'black', [1000, 1000]), preview: image.toDataURL() }
+  }
+  // There is room for two sharper previews. The four are in a row, all left of the board's centre.
+  const a = await mount([stripedAt('first', 0, 'red', 'blue'), stripedAt('second', 1100, 'red', 'lime'),
+    stripedAt('third', 2200, 'blue', 'lime'), stripedAt('fourth', 3300, 'white', 'blue'), solid('large', 0, 1200, 'white', [10000, 10000])])
+  await rested(a.cam)
+  const sharp = id => {
+    const f = a.frames.find(f => f.id === id)
+    a.cam.place(2, f.x + 500, 500)
+    const [x, y] = frameCentre(a, id), one = pixel(a, x, y), two = pixel(a, x + 1, y)
+    return one.some((v, i) => Math.abs(v - two[i]) > 200)
+  }
+  const overview = async () => { a.cam.place(a.board.fit().s, 5000, 5600); await rested(a.cam); await idle() }
+  await overview()
+  assert(sharp('fourth'), 'the preview nearest the centre stayed soft')
+  await overview()
+  assert(!sharp('first'), 'a preview far from the centre was sharpened')
+  await overview()
+  await move(...frameCentre(a, 'first'))
+  await sleep(200)
+  await idle()
+  assert(sharp('first'), 'the preview under the pointer stayed soft')
 })

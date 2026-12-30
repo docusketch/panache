@@ -13,6 +13,7 @@
 <script type="module">
   import { run } from './harness.js'
   import './board.test.js'
+  import './camera.test.js'
   window.testsDone = run(new URLSearchParams(location.search).get('grep') ?? '')
 </script>
 </html>
