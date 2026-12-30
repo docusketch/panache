@@ -59,7 +59,7 @@ Canvas 2D drew a new frame on every refresh during motion, with no pause over 15
 
 ## Why Panache uses Canvas 2D
 
-An earlier tiled prototype drew with WebGL 2, which reached 120 fps against 110 for Canvas 2D on an M4 Pro. On this 762-design tour, a blind comparison of the two found no difference: both averaged 70 fps on a 70 Hz display and 119.7–119.9 fps at 120 Hz. Without a GPU, Chrome runs WebGL on the CPU, and Canvas 2D was three to four and a half times as fast in a Linux orb. Panache now draws with Canvas 2D alone. The [original research thread](https://ampcode.com/threads/T-08839851-38ca-4bef-8943-ac49e65d001e) has the full history.
+An earlier tiled prototype drew with WebGL 2, which reached 120 fps against 110 for Canvas 2D on an M4 Pro. On this 762-design tour, a blind comparison of the two found no difference: both averaged 70 fps on a 70 Hz display and 119.7–119.9 fps at 120 Hz. Without a GPU, Chrome runs WebGL on the CPU, and Canvas 2D was three to four and a half times as fast in a Linux orb. Panache now draws with Canvas 2D alone.
 
 ## Why keep changed frames live?
 

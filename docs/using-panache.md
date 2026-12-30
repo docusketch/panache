@@ -29,8 +29,8 @@ Select Ivory, check its box, visit Coral, then zoom out. The check should remain
 ## Bring your own HTML
 
 - Give each independently interactive design a stable ID and non-overlapping bounds in CSS pixels. Start at nonnegative coordinates. Grouping a whole row into one frame keeps every neighbor live after one edit.
-- Use trusted markup only. Attach behavior in `mount(node)` and scope selectors to `node`. See the [type demo](../index.html) for a working button and keyboard-accessible frame picker, and [mixed frames](../examples/frames.js) for different sizes.
+- Use trusted markup only. Attach behavior in `mount(node)` and scope selectors to `node`. See the [demo](../index.html) for a working button, a keyboard-accessible frame picker and frames of different sizes.
 - For embedded pages, scripts or external styles, supply a matching `preview` image URL. Use the same origin or a server that allows CORS. Only same-origin iframes can forward gestures to the camera.
 - In a framework, create the board once in an empty, positioned container with a defined size. Call `canvas.update(await prepare(nextFrames))` when designs change and `canvas.destroy()` on teardown. Keep saved data outside the board if it must survive a reload.
 
-See [how Panache keeps changes](how-it-works.md) and [how to compare performance](research.md).
+See [how Panache keeps changes](how-it-works.md) and [how to compare performance](../benchmarks/README.md).

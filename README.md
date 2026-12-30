@@ -52,7 +52,7 @@ See more in the [guide for agents](docs/using-panache.md).
 - **Workload:** the same 21-second trackpad tour of 762 distinct designs for all three approaches
 - **Reading the table:** ranges span the lowest and highest run, and counts are totals over all four runs. ↑ means higher is better, ↓ means lower is better, and **bold** marks the best result in each row, including ties.
 
-[Run the benchmark yourself](benchmarks/) or read [how it works](docs/research.md#run-the-benchmark).
+[Run the benchmark yourself](benchmarks/README.md#run-the-benchmark) or read [what makes the comparison fair](benchmarks/README.md#what-makes-the-comparison-fair).
 
 </details>
 

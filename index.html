@@ -4,10 +4,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panache</title>
 <link rel="stylesheet" href="./src/camera.css">
-<link rel="stylesheet" href="./examples/demo.css">
-<nav><strong><img src="docs/wordmark.svg" alt="Panache"></strong><a href="examples/">Mixed frames</a><a href="benchmarks/">Benchmark</a></nav>
-<main aria-label="Type specimens" tabindex="0"></main>
-<footer>Drag to pan · Pinch to zoom · Choose a print, then try Italic · Esc to leave</footer>
+<style>
+  body { margin: 0; background: #eae9e5; color: #1c201e; font: 15px/1.4 system-ui; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+  nav { background: #F4F3EA; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 16px 24px; }
+  nav strong { margin-right: auto; }
+  nav strong img { display: block; width: 112px; }
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  main { position: relative; min-height: 0; }
+  footer { padding: 16px; text-align: center; color: #494b4a; }
+  select { background: #1c201e; color: white; font: inherit; border: 0; border-radius: 24px; padding: 8px 15px; cursor: pointer; }
+  @media (max-width: 600px) {
+    body { font-size: 13px; }
+    nav { gap: 10px; padding: 12px; }
+    nav strong { flex-basis: 100%; }
+  }
+</style>
+<nav><strong><img src="docs/wordmark.svg" alt="Panache"></strong><a href="benchmarks/">Benchmark</a></nav>
+<main aria-label="Printing studio" tabindex="0"></main>
+<footer>Drag to pan · Pinch to zoom · Try Italic, edit the title or check a task, then zoom out · Esc to leave</footer>
 <script type="module">
   import { prepare, board } from './src/board.js'
 
@@ -17,7 +32,8 @@
     ['Cc', 'Courier New', '#1c2321', '#f6f4ea'],
   ]
 
-  const frames = prints.map(([letters, font, paper, ink], i) => ({
+  // Type specimens: each button gets its behavior in mount(node).
+  const specimens = prints.map(([letters, font, paper, ink], i) => ({
     id: font, x: i * 368, y: 0, width: 340, height: 440,
     html: `<article style="background:${paper};color:${ink};height:100%;display:grid;
               grid-template-rows:auto 1fr auto;padding:26px;box-sizing:border-box;font:16px Arial">
@@ -37,9 +53,38 @@
     },
   }))
 
+  // Mixed sizes with plain form controls. Edits, checks and scroll positions survive visits and zooming out.
+  const studio = [
+    {
+      id: 'Cover', x: 0, y: 468, width: 480, height: 360,
+      html: `<div style="height:100%;box-sizing:border-box;padding:28px;background:#222b26;color:#fffbee;font:16px Arial">
+        <label>Edition 01 · Edit the title
+          <textarea spellcheck="false" style="display:block;width:100%;height:230px;margin-top:44px;border:0;background:none;color:inherit;font:italic 88px/1 Georgia;letter-spacing:-4px;resize:none">After the&#10;rain</textarea>
+        </label></div>`,
+    },
+    {
+      id: 'Paper', x: 508, y: 468, width: 270, height: 360,
+      html: `<section style="background:#fffbee;color:#202220;font:16px Arial;padding:24px">
+        <h2 style="font:36px Georgia;margin:0 0 28px">Paper</h2>
+        ${['Ivory', 'Ochre', 'Coral', 'Clay', 'Moss', 'Pine', 'Stone', 'Ink'].map((name, i) => `
+          <p style="display:flex;align-items:center;gap:16px"><span style="width:48px;height:48px;background:${['#f1ead5','#efac32','#eb5739','#913f2b','#a1ad7a','#234137','#aaa69d','#222'][i]}"></span>${name}</p>`).join('')}
+      </section>`,
+    },
+    {
+      id: 'Proof', x: 806, y: 468, width: 232, height: 206,
+      html: `<section style="height:100%;box-sizing:border-box;background:#ef643c;padding:22px;color:#171717;font:17px/2 Arial">
+        <h2 style="font:36px Georgia;margin:0 0 14px">Proof</h2>
+        <label><input type="checkbox"> Review cover</label><br>
+        <label><input type="checkbox"> Select paper</label><br>
+        <label><input type="checkbox"> Send to print</label>
+      </section>`,
+    },
+  ]
+
+  const frames = [...specimens, ...studio]
   const menu = document.createElement('select')
-  menu.setAttribute('aria-label', 'Focus a print')
-  menu.add(new Option('All prints'))
+  menu.setAttribute('aria-label', 'Focus a frame')
+  menu.add(new Option('All frames'))
   for (const frame of frames) menu.add(new Option(frame.id))
   document.querySelector('nav').append(menu)
   const canvas = board(document.querySelector('main'), await prepare(frames), {
