@@ -33,4 +33,50 @@ Select Ivory, check its box, visit Coral, then zoom out. The check should remain
 - For embedded pages, scripts or external styles, supply a matching `preview` image URL. Use the same origin or a server that allows CORS. Only same-origin iframes can forward gestures to the camera.
 - In a framework, create the board once in an empty, positioned container with a defined size. Call `canvas.update(await prepare(nextFrames))` when designs change and `canvas.destroy()` on teardown. Keep saved data outside the board if it must survive a reload.
 
+## Use the camera without frames
+
+For a map or diagram, call `camera()` directly. It needs only `camera.js` and `camera.css`, and draws no previews. Save this beside `src/` and serve it the same way.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="./src/camera.css">
+<main tabindex="0" aria-label="Order flow" style="position:fixed;inset:0">
+  <div id="world" style="width:1200px;height:800px;background:#f4f3ea">
+    <svg width="1200" height="800" style="position:absolute"><path d="M300 200L900 600" stroke="#555"/></svg>
+    <button style="position:absolute;left:240px;top:170px;width:120px;height:60px">Order</button>
+    <button style="position:absolute;left:840px;top:570px;width:120px;height:60px">Ship</button>
+  </div>
+  <div id="label" style="position:absolute;left:0;top:0;pointer-events:none;background:#f4f3ea">2 days</div>
+</main>
+<output style="position:fixed;right:16px;bottom:16px"></output>
+<script type="module">
+  import { camera, direct } from './src/camera.js'
+
+  const world = document.querySelector('#world'), label = document.querySelector('#label')
+  direct(label)
+  const cam = camera(document.querySelector('main'), world, {
+    press: target => !target.closest('button'),
+    // Runs on every frame of a move: keep the label on the line at a constant size.
+    onMove: cam => { label.style.transform = `translate(${cam.x + 600 * cam.s}px, ${cam.y + 400 * cam.s}px)` },
+    // Runs once the camera stops.
+    onRest: cam => { document.querySelector('output').textContent = `${Math.round(cam.s * 100)}%` },
+  })
+  cam.place(Math.min(1, .9 * cam.vw / 1200, .9 * cam.vh / 800), 600, 400)
+  world.addEventListener('click', e => {
+    const b = e.target.closest('button')
+    if (b) cam.glide({ x: b.offsetLeft + 60, y: b.offsetTop + 30, s: Math.min(1.5, cam.vw / 800, cam.vh / 500) })
+  })
+</script>
+```
+
+Drag the background, pinch or Ctrl-scroll to zoom, then click Ship. The camera should glide to it, with the label still on the line.
+
+- Give the view and the world, its child, their own sizes. The camera limits panning to the world's size, and absolutely positioned content does not add to it. When either size changes or the view moves on the page, call `cam.measure()`, then `cam.set({})` to run `onMove` again. Window resizes are handled.
+- Return `false` from `press(target)` for anything that needs clicks or its own scrolling. By default every left-button press drags the camera. Touch ignores `press`: one finger always pans.
+- In `onMove`, only set transforms, on elements you passed to `direct(el)` once. Layout reads and other DOM changes can make Chrome repaint the whole world, so save them for `onRest`.
+- Choose what a plain wheel does over scrollable content with the `scroll` option or `cam.scroll`: `'enter'` (default) scrolls it after a press inside, `'hover'` scrolls it once the pointer moves over it, and `'off'` always pans.
+- Pass each same-origin iframe in the world to the camera on every load, or wheel, pinch and middle-button drags over it never reach the camera. Touch inside an iframe never does. Add `iframe.addEventListener('load', () => cam.frame(iframe))` before setting `src`.
+- Call `cam.destroy()` on teardown.
+
 See [how Panache keeps changes](how-it-works.md) and [how to compare performance](../benchmarks/README.md).
