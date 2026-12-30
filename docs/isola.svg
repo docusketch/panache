@@ -1,0 +1,732 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 440" role="img" aria-labelledby="title desc">
+  <title id="title">Isola on the Panache canvas</title>
+  <desc id="desc">The camera moves from an island guide to a hotel and a ferry map, pulls back to show the full design board, then returns by way of the market and the travel posters.</desc>
+  <style>
+    text { font-family: Helvetica, Arial, sans-serif; font-size: 10px; text-rendering: geometricPrecision }
+    .serif { font-family: 'Times New Roman', Times, serif; letter-spacing: -.055em }
+    .label { fill: #686964; font-size: 13px }
+    .small { font-size: 8px; letter-spacing: .02em }
+    .caps { font-size: 8px; letter-spacing: .18em; font-weight: bold }
+    .brand { font-size: 25px; font-weight: bold; letter-spacing: -.075em }
+    .headline { font-size: 86px }
+    .heading { font-size: 25px }
+    .subhead { font-size: 15px }
+    .poster { font-size: 42px; font-weight: bold; letter-spacing: -.045em }
+
+    /* Pan in world units. Offset the zoom beats from the turns so the camera glides through them. */
+    @media (prefers-reduced-motion: no-preference) {
+      #zoom, #east, #south { animation: 24s cubic-bezier(.42,0,.58,1) infinite }
+      #zoom { animation-name: zoom }
+      #east { animation-name: east }
+      #south { animation-name: south }
+    }
+    @keyframes zoom {
+      0%, 100% { transform: scale(1) }
+      7% { transform: scale(1.22) }
+      20% { transform: scale(.42) }
+      34% { transform: scale(1.04) }
+      48% { transform: scale(.19) }
+      55% { transform: scale(.145) }
+      62% { transform: scale(.19) }
+      77% { transform: scale(1.04) }
+      88% { transform: scale(.54) }
+    }
+    @keyframes east {
+      0%, 100% { transform: translateX(0) }
+      34% { transform: translateX(-2078px) }
+      76% { transform: translateX(-32px) }
+      88% { transform: translateX(146px) }
+    }
+    @keyframes south {
+      0%, 10%, 100% { transform: translateY(0) }
+      33% { transform: translateY(434px) }
+      77% { transform: translateY(-868px) }
+    }
+  </style>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r=".85" fill="#c9c9c3"/>
+    </pattern>
+    <path id="frame" d="M3 0v12M9 0v12M0 3h12M0 9h12" fill="none" stroke="#777873"/>
+    <path id="arrow" d="M0 8 8 0M1 0h7v7" stroke="currentColor" stroke-width="1.2" fill="none"/>
+    <path id="sun" d="M0-10V10M-10 0H10M-5-8.66 5 8.66M-8.66-5 8.66 5M-8.66 5 8.66-5M-5 8.66 5-8.66" stroke="currentColor" stroke-width="2.1"/>
+    <g id="logo">
+      <use href="#sun" x="10" y="-8" color="#f0572f"/>
+      <text class="brand" x="24">isola</text>
+    </g>
+    <g id="birds" fill="none" stroke="#17313c" stroke-linecap="round" stroke-width="1.7">
+      <path d="M0 0q9-1 14 6 3-9 11-11M31 11q6 0 9 4 3-6 9-7M-16 20q4-1 8 4 2-5 6-7"/>
+    </g>
+    <g id="boat">
+      <path d="M0 0h38l-7 4H6z" fill="#122e39"/>
+      <path d="M15-43v40H2zM18-37 34-3H18z" fill="#fffbe8"/>
+      <path d="M-4 6h39m-25 4h15m-4 4h9m-16 5h9" stroke="#afdfdf" stroke-width="1.6"/>
+    </g>
+    <g id="glints" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+      <path d="M0 0h18m7 0h3m-16 5h29m17 0h20m-27-9h13m-29 18h9m8 0h22m13-5h14M-14 16H5m-13 7h43m-19 5h13m18-6h13m13 3h18"/>
+    </g>
+    <g id="house">
+      <path fill="currentColor" d="M0 0h42v40H0z"/>
+      <path fill="#be7548" d="M42 0l15 8v32H42z"/>
+      <path fill="#18333a" d="M6 7h5v9H6zm12 0h5v9h-5zm12 0h5v9h-5zM6 24h5v9H6zm24 0h5v9h-5zm-13 16V29a4 4 0 0 1 8 0v11z"/>
+      <path fill="#fff4db" d="M-2-3h45v4H-2zM5-11h5v9H5z"/>
+    </g>
+    <path id="cypress" d="M0 0C-13-1-8-30-6-54Q-4-72 0-83 5-73 6-52C9-33 13 1 0 0"/>
+
+    <!-- Three prints, also cropped into the responsive layouts. -->
+    <g id="capri">
+      <path fill="#b9e2ef" d="M0 0h568v304H0z"/>
+      <circle cx="364" cy="85" r="56" fill="#ff6138"/>
+      <use href="#birds" transform="translate(285 15) scale(.59)"/>
+      <path fill="#70b4cc" d="M0 177q80-10 161 2l71-7 57-17 30 8 56-12 193-6v53H0z"/>
+      <path fill="#1167af" d="M0 184h568v120H0z"/>
+      <path fill="#0c4592" d="M0 244q150-24 274-18l160-19 134 18v79H0z"/>
+      <path fill="#318dc6" d="M0 218l103-14 116-4-83 7-22 5zm121 51 65-16 177-10-51 9z"/>
+      <path fill="#225471" d="m190 195 21-7 11-28 11-6 10-24 11-7 9 8 9 38 13 12 8 14zm93 0 9-13 5-36 10-9 5-20 12-6 6-17 15 5 9 36 13 8 12 37 15 15h-44q-1-28-11-28t-13 28z"/>
+      <path fill="#698e9a" d="m201 191 10-3 11-28 11-6 10-24 11-7-7 46-11-5-7 21zm86 0 5-9 5-36 10-9 5-20 12-6 6-17 5 4-13 49-9 1-8 36z"/>
+      <path fill="#1c3c44" d="m287 231 54-33 27-7 30-63 41-14 58-49 71-8v247H343z"/>
+      <path fill="#db8957" d="m286 234 34-25 47-16 12-25 14-4 9-31 34-10-24 88-47 23zm105 54 49-116 128-63v151z"/>
+      <path fill="#fab879" d="m282 252 20-30 29-9 16-16 11 4-26 33zm83-46 20-37 7 3-16 31z"/>
+      <g fill="#245341">
+        <use href="#cypress" x="435" y="130"/>
+        <use href="#cypress" transform="translate(454 127) scale(.85)"/>
+        <use href="#cypress" transform="translate(553 92) scale(1.1)"/>
+      </g>
+      <use href="#house" transform="translate(498 75) scale(1.05)" color="#ffbd73"/>
+      <use href="#house" x="451" y="101" color="#fffae8"/>
+      <use href="#house" x="413" y="124" color="#fff4da"/>
+      <use href="#house" transform="translate(378 152) scale(.84)" color="#ffc367"/>
+      <use href="#house" x="482" y="129" color="#ff915d"/>
+      <path fill="#fff9e8" d="M526 99h42v86h-42zM424 173h63v61h-63z"/>
+      <path fill="#1b4547" d="M535 109h7v14h-7zm16 0h7v14h-7zm-115 88a6 6 0 1 1 12 0v17h-12zm22 0a6 6 0 1 1 12 0v17h-12z"/>
+      <path fill="#f25a34" d="M424 174a31.5 31.5 0 0 1 63 0z"/>
+      <path fill="#ff9561" d="M424 174q1-26 31-32-15 9-15 32z"/>
+      <path fill="#326442" d="M266 304q1-56 70-69 6-27 46-29 10-22 34-8l28 36 67-47 57-16v133z"/>
+      <g fill="#113b35">
+        <use href="#cypress" transform="translate(511 239) scale(1.44)"/>
+        <use href="#cypress" transform="translate(532 236) scale(1.12)"/>
+        <path d="M208 304q13-34 55-25 12-36 51-11 3-43 66-31 13-22 49-16 22-26 67-10 9-33 72-43v136z"/>
+      </g>
+      <path fill="#fff5db" d="M375 304h-46v-7h15v-7h14v-7h15v-7h14v-7h14v-7h15v-7h15v-7h15v-7h15v-7h15v-7h15v-6h24l-119 67z"/>
+      <use href="#glints" x="66" y="199" color="#85c7e0"/>
+      <use href="#glints" x="179" y="220" color="#76b5d5"/>
+      <use href="#glints" x="18" y="265" color="#4587c0"/>
+      <use href="#boat" transform="translate(126 249) scale(1.28)"/>
+      <use href="#boat" transform="translate(51 217) scale(.52)"/>
+      <path fill="#ff623a" d="M442 304q-5-20 18-23-3-22 23-14 10-30 31-12 13-30 34-13 4-21 20-18v80z"/>
+      <path fill="#fcac54" d="M513 304q-7-14 13-20-2-23 18-12 13-25 24-17v49z"/>
+    </g>
+    <g id="salina">
+      <path fill="#ffbe75" d="M0 0h568v304H0z"/>
+      <circle cx="377" cy="117" r="74" fill="#fff4c7"/>
+      <use href="#birds" transform="translate(319 86) scale(.78)"/>
+      <path fill="#f77b4d" d="m0 165 59-7 131 14 75-16 86-39 37 1 180-70v197H0z"/>
+      <path fill="#cd493a" d="M0 188Q160 156 252 185L374 125l54-45 21-9 33 9 86 30v102H0z"/>
+      <path fill="#543953" d="M208 193q61-6 105-27 19-8 51-12l74-60 15-13 19 8 49 39 47 10v77z"/>
+      <path fill="#1c2c42" d="M338 194q47-14 67-33 26-21 42-21l63-36 58-16v107z"/>
+      <path fill="#ed6946" d="M0 193h568v111H0z"/>
+      <path fill="#813850" d="M0 206h222l-63 9 85 10-121 6 143 6-225 16 339-4 188-37v92H0z"/>
+      <path fill="#ffdb88" d="M275 195h154l-129 5 66 3-53 4 66 4-45 4 82 3-112 5 50-7-84-1 49-4-42-4 46-5z"/>
+      <use href="#glints" x="294" y="231" color="#ffca77"/>
+      <use href="#glints" x="119" y="201" color="#fca05d"/>
+      <use href="#boat" transform="translate(236 238) scale(.94)"/>
+      <use href="#boat" transform="translate(151 210) scale(.48)"/>
+      <path fill="#152b36" d="M0 304v-55l71 7 41 14 55 6 21 13 155-10 61-39 41-11 31-26 92-49v150z"/>
+      <use href="#house" x="433" y="208" color="#ffb768"/>
+      <use href="#house" x="488" y="179" color="#ffe7bb"/>
+      <g fill="#172333">
+        <path d="M323 304q40-45 85-33 12-40 59-37 30-34 101-34v104z"/>
+        <use href="#cypress" transform="translate(414 267) scale(1.18)"/>
+        <use href="#cypress" transform="translate(467 220) scale(.94)"/>
+        <use href="#cypress" transform="translate(544 218) scale(1.9)"/>
+        <use href="#cypress" transform="translate(519 218) scale(1.35)"/>
+      </g>
+    </g>
+    <g id="ischia">
+      <path fill="#ffe39e" d="M0 0h568v304H0z"/>
+      <circle cx="318" cy="82" r="44" fill="#f24b2b"/>
+      <use href="#birds" transform="translate(265 23) scale(.72)"/>
+      <path fill="#9cb69a" d="m0 152 116-26 96 30 84-18 29 8 135-35 108 27v50H0z"/>
+      <path fill="#16958e" d="M0 169h568v135H0z"/>
+      <path fill="#0a535a" d="m0 185 113-69 47 9 55 40 68 24zm255 119 43-85 56-22 30-42 39 8 87-78 58 3v216z"/>
+      <use href="#house" x="365" y="141" color="#fffbe7"/>
+      <use href="#house" x="405" y="117" color="#ffb164"/>
+      <use href="#house" x="329" y="179" color="#fb7242"/>
+      <use href="#glints" x="175" y="209" color="#75c6b9"/>
+      <use href="#glints" x="115" y="261" color="#88d2bc"/>
+      <use href="#boat" transform="translate(185 245) scale(1.12)"/>
+      <path fill="#163d32" d="M54 304q15-52 97-25 22-47 66 3 20-33 64-21 33-63 101-48 20-59 82-36l104-35v162z"/>
+      <path fill="#ff6c37" d="M310 304q-8-25 36-28 0-38 42-20 18-45 47-21l60 69z"/>
+    </g>
+
+    <g id="desktop">
+      <use href="#frame" y="-24"/>
+      <text class="label" x="19" y="-13">Home / Desktop</text>
+      <path fill="#fffdf6" d="M0 0h568v46H0z"/>
+      <use href="#logo" x="20" y="31"/>
+      <text x="208" y="27">Islands</text><text x="265" y="27">Journal</text><text x="323" y="27">Ferries</text>
+      <rect x="458" y="10" width="92" height="26" rx="13" fill="none" stroke="#162b30"/>
+      <text x="470" y="27">Plan a trip</text><use href="#arrow" x="529" y="19"/>
+    </g>
+    <g id="explore">
+      <rect width="100" height="28" rx="14"/>
+      <text x="12" y="18" fill="white">Island guide</text><use href="#arrow" x="80" y="10" color="white"/>
+    </g>
+    <g id="mobile">
+      <use href="#frame" y="-24"/>
+      <text class="label" x="19" y="-13">Home / Mobile</text>
+      <path fill="#fffdf6" d="M0 0h156v38H0z"/>
+      <use href="#logo" transform="translate(12 25) scale(.74)"/>
+      <path stroke="#172832" stroke-width="1.4" d="M131 17h13m-13 5h13"/>
+    </g>
+    <g id="route">
+      <path fill="none" stroke="currentColor" stroke-width="1.4" d="M0 0h24l-6-6m0 12 6-6"/>
+    </g>
+    <g id="booking">
+      <use href="#frame" y="-24"/>
+      <text class="label" x="19" y="-13">Ferry / Departures</text>
+      <rect width="156" height="350" fill="#fffdf6"/>
+      <path stroke="#1b3035" stroke-width="1.2" fill="none" d="M12 20h12m-7-5-5 5 5 5M130 18h14m-14 5h14"/>
+      <text x="12" y="55" class="heading serif">Ferries</text>
+      <text x="12" y="76" class="small">Wed, 9 July · 2 adults</text>
+      <path d="M12 90h132M12 162h132M12 216h132M12 270h132" stroke="#dadad0"/>
+      <g>
+        <text x="12" y="132">08:00</text><text x="66" y="132">08:50</text><text x="144" y="132" text-anchor="end">€36</text>
+        <text x="12" y="149" class="small">Fast ferry · 50 min</text>
+        <text x="12" y="186">09:10</text><text x="66" y="186">10:30</text><text x="144" y="186" text-anchor="end">€28</text>
+        <text x="12" y="203" class="small">Ferry · 1 hr 20 min</text>
+        <text x="12" y="240">11:00</text><text x="66" y="240">11:50</text><text x="144" y="240" text-anchor="end">€36</text>
+        <text x="12" y="257" class="small">Fast ferry · 50 min</text>
+        <use href="#route" transform="translate(45 129) scale(.56)"/>
+        <use href="#route" transform="translate(45 183) scale(.56)"/>
+        <use href="#route" transform="translate(45 237) scale(.56)"/>
+      </g>
+      <rect x="12" y="306" width="132" height="30" rx="15"/>
+      <text x="78" y="325" fill="white" text-anchor="middle">Continue</text>
+    </g>
+    <g id="guide">
+      <use href="#frame" y="-24"/>
+      <text class="label" x="19" y="-13">Island guide</text>
+      <rect width="156" height="350" fill="#fffdf6"/>
+      <use href="#logo" transform="translate(12 25) scale(.74)"/>
+      <path stroke="#172832" stroke-width="1.4" d="M131 17h13m-13 5h13"/>
+      <text class="heading serif" x="12" y="63">The islands</text>
+      <svg x="12" y="79" width="132" height="83" viewBox="78 0 490 304"><use href="#salina"/></svg>
+      <text class="subhead serif" x="12" y="181">Salina</text><use href="#arrow" x="135" y="172"/>
+      <svg x="12" y="197" width="132" height="83" viewBox="78 0 490 304"><use href="#ischia"/></svg>
+      <text class="subhead serif" x="12" y="299">Ischia</text><use href="#arrow" x="135" y="290"/>
+      <path d="M0 313h156" stroke="#dddcd2"/>
+      <text x="12" y="335" class="small">Islands</text><text x="62" y="335" class="small">Journal</text><text x="111" y="335" class="small">Tickets</text>
+    </g>
+    <g id="print">
+      <use href="#frame" y="-24"/>
+      <path d="M0 0h232v350H0z" fill="#fff8e4"/>
+      <text x="116" y="335" text-anchor="middle" class="caps">ISOLE D’ITALIA</text>
+    </g>
+    <pattern id="barcode" width="26" height="51" patternUnits="userSpaceOnUse">
+      <path d="M0 0h3v51H0zM5 0h1v51H5zM8 0h4v51H8zM15 0h2v51h-2zM18 0h1v51h-1zM22 0h2v51h-2z" fill="#152a31"/>
+    </pattern>
+    <g id="ticket">
+      <rect width="416" height="161" fill="#fffdf6"/>
+      <rect width="416" height="39" fill="currentColor"/>
+      <use href="#logo" transform="translate(16 27) scale(.85)"/>
+      <text x="296" y="23" class="caps" text-anchor="end">BOARDING PASS</text>
+      <path stroke="#172832" stroke-dasharray="4 4" d="M314 0v161"/>
+      <text x="18" y="62" class="small">Departing</text><text x="189" y="62" class="small">Arriving</text>
+      <use href="#route" x="135" y="83" color="#14292f"/>
+      <path stroke="#dbdbd1" d="M18 110h278"/>
+      <text x="18" y="128" class="small">Date</text><text x="105" y="128" class="small">Time</text><text x="190" y="128" class="small">Gate</text><text x="255" y="128" class="small">Seat</text>
+      <text x="18" y="145">09 July</text><text x="105" y="145">08:00</text><text x="190" y="145">D4</text>
+      <rect y="56" x="331" width="68" height="66" fill="url(#barcode)"/>
+      <text x="365" y="140" text-anchor="middle" class="small">ISL 002784</text>
+    </g>
+    <!-- The hotel collection: room search, the terrace, and a route planner. -->
+    <g id="parasol">
+      <path fill="#924637" d="M-2 0h4v85h-4z"/>
+      <path fill="#fff6dc" d="M-69 0A69 38 0 0 1 69 0v4q-12 13-23 0-11 13-23 0Q11 17 0 4q-12 13-23 0-11 13-23 0-11 13-23 0z"/>
+      <path fill="#ee4c31" d="M-69 4V0q4-31 69-38Q-42-32-46 4q-11 13-23 0M-23 4q2-33 23-42V4q-12 13-23 0M23 4Q20-29 0-38 42-30 46 4q-11 13-23 0"/>
+    </g>
+    <g id="pool">
+      <path fill="#90d6ec" d="M0 0h484v255H0z"/>
+      <path fill="#2d6895" d="M0 107h484v102H0z"/>
+      <path fill="#24475d" d="M0 102 39 79l40 5 39 29H0zm294 12 131-55 59 8v47z"/>
+      <use href="#boat" transform="translate(219 124) scale(.62)"/>
+      <use href="#birds" transform="translate(266 38) scale(.84)"/>
+      <use href="#glints" x="113" y="119" color="#8bc9df"/>
+      <path fill="#fff5d8" d="M0 142h484v113H0z"/>
+      <path fill="#ffc085" d="M0 0h95v22H0zm0 20h34v122H0zm382-20h102v156h-36V70a40 40 0 0 0-66 0z"/>
+      <path fill="#db754b" d="M34 22h17v120H34zm350-20h100v27q-60-27-102 41zM448 70l-17-11v97h17z"/>
+      <use href="#cypress" x="73" y="148" fill="#184c40"/>
+      <use href="#cypress" transform="translate(412 145) scale(1.38)" fill="#163d32"/>
+      <path fill="#76dcd9" d="M84 172h297l103 70v13H0v-16z"/>
+      <path fill="#21859d" d="M84 172h297l17 12H109L37 255H0v-16z"/>
+      <path fill="#42b9c8" d="M0 242 484 206v49H0z"/>
+      <use href="#glints" x="135" y="191" color="#d4f9e5"/>
+      <use href="#glints" x="297" y="218" color="#88ebd8"/>
+      <use href="#parasol" transform="translate(119 91) scale(.78)"/>
+      <use href="#parasol" transform="translate(348 73)"/>
+      <path fill="#e04a32" d="M24 126h21l13 31h69v7H39zm285 30h75l17-34h18l-21 42h-89z"/>
+      <path fill="#173e3b" d="M0 236q22-48 46-57 5 27-22 49 33-19 52-10-8 23-41 26l27 11H0zm484-53q-22-30-39-29 0 25 27 40-37-16-53-7 8 19 39 25-36 2-48 20 39 10 74-10z"/>
+    </g>
+    <g id="hotel">
+      <use href="#frame" y="-24"/><text x="19" y="-13" class="label">Villa Sole / Overview</text>
+      <rect width="484" height="350" fill="#fff9ea"/>
+      <text class="caps" x="18" y="25">ROOMS</text><text class="caps" x="76" y="25">DINING</text>
+      <text class="serif heading" x="242" y="30" text-anchor="middle" font-style="italic">Villa Sole</text>
+      <text class="caps" x="370" y="25">RESERVE</text><use href="#arrow" x="449" y="17"/>
+      <use href="#pool" y="45"/>
+      <text class="subhead serif" x="18" y="330">Ischia, Italy</text>
+      <text x="176" y="329">09 Jul  –  12 Jul</text><text x="277" y="329">2 guests</text>
+      <rect x="353" y="311" width="115" height="28" rx="14" fill="#264f42"/>
+      <text x="410" y="329" text-anchor="middle" fill="#fffdf6">Check availability</text>
+    </g>
+    <g id="pin">
+      <path d="M0 0Q-13-12-13-20a13 13 0 1 1 26 0Q13-12 0 0" fill="#ef4c2a"/>
+      <circle cy="-20" r="5" fill="white"/>
+    </g>
+    <g id="bay">
+      <path fill="#a4d7e8" d="M0 0h228v350H0z"/>
+      <path fill="#f9f0d5" d="M0 0h228v350h-23l-4-71-22-17-8-42-36 14-27-31 23-37 30 8 25-33-33-29-38 19-12-12-31 5-14-25 19-6 23-28-24-5-52 27L0 64zM5 162l43-1 18 19-29 24-29-18zm68-20 26 12-11 7-23-6zm25 147 29 8 4 14-26 8-23-14z"/>
+      <path fill="#aec783" d="M0 12h76l-7 38-44 25L0 57zm133 29 38-19 27 51-48 13zm12 169 27-34 43-24 13 48-41 10zm-33 96-11 4-14-6 16-9zm-90-138 21-3 6 16-15 7z"/>
+      <path stroke="#fff" stroke-width="3" fill="none" d="M0 14q148 7 115 71l18 22 25-24 53 47-3 94 20 84M75 0l10 45 47-4 78 89 18-42m-12 97-54 4-29 31"/>
+      <path stroke="#1566a2" stroke-width="2" stroke-dasharray="5 4" fill="none" d="M118 131Q39 210 46 176M118 131q-82 100-12 163"/>
+      <use href="#pin" x="118" y="131"/><use href="#pin" x="46" y="176"/><use href="#pin" x="106" y="294"/>
+      <text x="132" y="103">Napoli</text><text x="21" y="218">Ischia</text><text x="126" y="295">Capri</text>
+      <circle cx="25" cy="25" r="14" fill="white"/><path d="M32 25H18l6-6m-6 6 6 6" stroke="#172832" fill="none"/>
+    </g>
+    <g id="routes">
+      <use href="#frame" y="-24"/><text x="19" y="-13" class="label">Explore / Map</text>
+      <use href="#bay"/>
+      <g transform="translate(256)">
+        <use href="#frame" y="-24"/><text x="19" y="-13" class="label">Explore / Itinerary</text>
+        <rect width="228" height="350" fill="#fffdf6"/>
+        <text class="caps" x="16" y="26">WEDNESDAY, 9 JULY</text><use href="#arrow" x="203" y="17"/>
+        <text class="serif" style="font-size:29px" x="15" y="68">A day in Ischia</text>
+        <svg x="16" y="84" width="196" height="106" viewBox="0 0 568 304"><use href="#ischia"/></svg>
+        <path d="M27 212v108" stroke="#c7cdbe"/>
+        <g fill="#f0572f"><circle cx="27" cy="215" r="4"/><circle cx="27" cy="264" r="4"/><circle cx="27" cy="312" r="4"/></g>
+        <text x="43" y="219">Ferry from Napoli</text><text x="43" y="268">Castello Aragonese</text><text x="43" y="316">Lunch by the sea</text>
+        <text x="43" y="234" class="small">Molo Beverello</text><text x="43" y="283" class="small">Ischia Ponte</text><text x="43" y="331" class="small">Villa Sole</text>
+        <text x="181" y="219">08:00</text><text x="181" y="268">10:30</text><text x="181" y="316">13:00</text>
+      </g>
+    </g>
+
+    <!-- Market artwork, reused on the shop, fruit labels and menus. -->
+    <g id="fruit">
+      <path d="M-3-54q-1-35 37-45" fill="none" stroke="#234733" stroke-width="5"/>
+      <path fill="#14563f" d="M0-73q-42 18-80-30Q-26-114 0-73m13-10q44-15 63 33-49 1-63-33"/>
+      <path fill="currentColor" d="M0-67C105-85 88 79 0 71-94 84-104-81 0-67"/>
+      <path d="M-42-33l2-3m7-9 3-1m-20 25 1-3m9 7 2-4m8-7 2-2" stroke="#fff5c1" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <g id="fish">
+      <path d="M-88 0Q-15-73 59-8l34-29v74L59 8Q-15 73-88 0" fill="currentColor"/>
+      <path d="M-42-28q18 28 0 56M-14-19l-8 17 8 20M9-19 1-2l8 20M32-16 24-2l8 17" fill="none" stroke="var(--detail,#fff6d4)" stroke-width="4"/>
+      <circle cx="-59" cy="-6" r="6" fill="var(--detail,#fff6d4)"/>
+    </g>
+    <g id="tomato">
+      <path d="M-12-64C-83-80-103 48-32 64Q0 76 31 66C104 53 82-81 12-64z" fill="#ea4824"/>
+      <path fill="#194639" d="m0-53-11-34 14-7 3 37 47-14-32 23 24 18-39-8-22 24 4-26-44-8 33-5-19-22z"/>
+      <path d="M-48-26q-11 10-9 23" fill="none" stroke="#ffad85" stroke-width="8" stroke-linecap="round"/>
+    </g>
+    <g id="shop">
+      <use href="#frame" y="-24"/><text class="label" x="19" y="-13">Mercato / Shop</text>
+      <rect width="484" height="350" fill="#fffae9"/>
+      <path d="M0 0h484v22H0z" fill="#f8bf42"/>
+      <path d="M0 0h484" stroke="#e44d29" stroke-width="44" stroke-dasharray="22 22" clip-path="url(#awning)"/>
+      <text x="20" y="58" class="caps">SHOP</text><text x="73" y="58" class="caps">STORIES</text>
+      <text x="242" y="65" text-anchor="middle" class="serif" style="font-size:37px;font-style:italic;font-weight:bold" fill="#bf341e">Mercato</text>
+      <text x="400" y="58" class="caps">BAG (2)</text>
+      <path d="M16 88h216v183H16z" fill="#f9d58c"/><path d="M252 88h216v183H252z" fill="#aec8ab"/>
+      <use href="#fruit" color="#f76919" transform="translate(123 193) rotate(-11) scale(.86)"/>
+      <use href="#tomato" transform="translate(361 190) rotate(12) scale(.9)"/>
+      <text class="serif heading" x="16" y="302">Arance</text><text class="serif heading" x="252" y="302">Pomodori</text>
+      <text x="17" y="324">€3.50 / kg</text><text x="253" y="324">€4.00 / kg</text>
+      <g fill="none" stroke="#173d30"><circle cx="214" cy="306" r="16"/><circle cx="450" cy="306" r="16"/>
+        <path d="M208 306h12m-6-6v12m230-6h12m-6-6v12"/></g>
+    </g>
+    <clipPath id="awning"><rect width="484" height="22"/></clipPath>
+    <g id="menu">
+      <use href="#frame" y="-24"/><text class="label" x="19" y="-13">Trattoria / Menu</text>
+      <rect width="228" height="350" fill="#fffdf1"/>
+      <g fill="#14487f" text-anchor="middle">
+        <text x="114" y="31" class="caps">TRATTORIA</text><text x="114" y="69" class="serif" style="font-size:36px;font-style:italic">La Perla</text>
+        <use href="#fish" color="#14487f" transform="translate(114 119) rotate(-9) scale(.6)"/>
+        <path stroke="#14487f" d="M18 166h192M18 304h192"/>
+        <text x="114" y="189" class="caps">MENU DEL GIORNO</text>
+        <text x="114" y="219" class="serif subhead">Insalata caprese</text>
+        <text x="114" y="247" class="serif subhead">Spaghetti alle vongole</text>
+        <text x="114" y="275" class="serif subhead">Sorbetto al limone</text>
+        <text x="114" y="330" class="caps">ISCHIA PORTO</text>
+      </g>
+    </g>
+    <g id="food">
+      <use href="#menu"/>
+      <g transform="translate(256)">
+        <use href="#frame" y="-24"/><text class="label" x="19" y="-13">Mercato / Signage</text>
+        <rect width="228" height="161" fill="#194c34"/>
+        <text x="114" y="47" class="caps" text-anchor="middle" fill="#ffea9f">FATTO A MANO</text>
+        <text x="114" y="107" class="serif" style="font-size:57px;font-style:italic" text-anchor="middle" fill="#ffea9f">Pasta</text>
+        <rect y="189" width="228" height="161" fill="#f65b34"/>
+        <use href="#fish" color="#fff2bf" style="--detail:#f65b34" transform="translate(112 250) rotate(-8) scale(.74)"/>
+        <text x="114" y="323" class="caps" fill="#fff2bf" text-anchor="middle">PESCE FRESCO</text>
+      </g>
+    </g>
+    <!-- Smaller studies share the 228-unit print width. Each instance sets paper (color) and ink (fill). -->
+    <rect id="sheet" width="228" height="350" fill="currentColor"/>
+    <rect id="card" width="228" height="161" fill="currentColor"/>
+    <g id="wave">
+      <path d="M0 0q24-19 48 0t48 0 48 0 48 0 36 0v18q-12 19-36 0t-48 0-48 0-48 0-48 0z"/>
+    </g>
+    <g id="waves">
+      <use href="#wave"/><use href="#wave" y="35"/><use href="#wave" y="70"/>
+    </g>
+    <g id="mare">
+      <use href="#sheet"/>
+      <text class="caps" x="16" y="25">FESTIVAL DEL MARE</text>
+      <text x="12" y="90" class="serif" style="font-size:72px;font-style:italic">Mare</text>
+      <circle cx="114" cy="182" r="63" fill="#fc632d"/>
+      <use href="#waves" y="212"/>
+      <text class="caps" x="16" y="333">PORTO • 12–19 LUGLIO</text>
+    </g>
+    <g id="regatta">
+      <use href="#sheet"/>
+      <text class="caps" x="18" y="27">CIRCOLO NAUTICO</text>
+      <path d="M109 52v208H16zm12 44 89 164h-89zM16 269h194l-21 16H43z"/>
+      <path fill="#ff5b2a" d="M121 96v164h89z"/>
+      <text x="16" y="327" class="brand">Regata</text><text x="163" y="325" class="caps">09.07</text>
+    </g>
+    <g id="press">
+      <use href="#card"/><use href="#card" y="189" color="#fffdf3"/>
+      <text x="114" y="109" class="serif headline" text-anchor="middle">Aa</text>
+      <g fill="currentColor"><text x="114" y="289" class="poster" text-anchor="middle">isola.</text></g>
+    </g>
+    <g id="badge">
+      <use href="#card"/><use href="#card" y="189" color="#fff9da"/>
+      <use href="#fish" transform="translate(114 78) rotate(-12) scale(.78)" color="#fff8de" style="--detail:#174843"/>
+      <use href="#fruit" transform="translate(114 281) scale(.68)"/>
+    </g>
+    <g id="rays">
+      <use href="#card"/><use href="#card" y="189" color="#162f38"/>
+      <path d="M42 129 114 23l72 106z"/><circle cx="114" cy="97" r="20" fill="currentColor"/>
+      <use href="#sun" transform="translate(114 269) scale(5.6)"/>
+    </g>
+    <g id="jazz">
+      <use href="#sheet"/><text x="13" y="61" class="brand" style="font-size:56px">Jazz</text>
+      <path d="M0 75h114a114 114 0 0 1 0 228H0a114 114 0 0 0 0-228"/>
+      <circle cx="116" cy="189" r="55" fill="currentColor"/><circle cx="116" cy="189" r="15"/>
+      <text x="16" y="333" class="caps">SOTTO LE STELLE</text>
+    </g>
+    <g id="album">
+      <rect width="228" height="228" fill="currentColor"/>
+      <circle cx="114" cy="114" r="100"/><circle cx="114" cy="114" r="43" fill="currentColor"/>
+      <circle cx="114" cy="114" r="6"/>
+      <path fill="#fffdf5" d="M0 256h228v94H0z"/>
+      <text x="15" y="288" class="serif heading" fill="#162934">Radio Isola</text>
+      <path stroke="#162934" d="M15 315h198"/><circle cx="86" cy="315" r="5" fill="#ed5b31"/>
+      <path fill="#162934" d="M16 327h3v12h-3zm6 0h3v12h-3zm177 0 12 6-12 6z"/>
+    </g>
+    <g id="groove">
+      <use href="#sheet"/>
+      <path d="M0 0h114v114H0zm114 114h114V0a114 114 0 0 0-114 114M0 114h114v114A114 114 0 0 1 0 114m114 0a114 114 0 0 1 114 114H114z"/>
+      <circle cx="57" cy="57" r="48" fill="currentColor"/>
+      <text x="14" y="286" class="poster">Forma</text><text class="caps" x="16" y="329">GALLERIA • 04–28.08</text>
+    </g>
+    <g id="vase">
+      <use href="#sheet"/>
+      <path d="M76 68h76l-11 50q114 40 5 156H82Q-27 158 87 118z"/>
+      <path fill="none" stroke="currentColor" stroke-width="8" d="M32 186q20-19 40 0t40 0 40 0 44 0m-164 24q20-19 40 0t40 0 40 0 44 0"/>
+      <text class="caps" x="114" y="318" text-anchor="middle">CERAMICA • NAPOLI</text>
+    </g>
+    <g id="folio">
+      <use href="#sheet"/>
+      <text x="16" y="29" class="caps">BIBLIOTECA</text>
+      <text x="15" y="104" class="serif" style="font-size:48px">Viaggio<tspan x="15" dy="47">in Italia</tspan></text>
+      <use href="#waves" y="216"/>
+      <text x="17" y="332" class="small">Edizioni del Sud</text>
+    </g>
+    <g id="produce">
+      <use href="#sheet"/><use href="#tomato" transform="translate(114 171) scale(1.12) rotate(-15)"/>
+      <text x="114" y="41" class="caps" text-anchor="middle">POMODORI</text>
+      <text x="114" y="310" class="heading serif" font-style="italic" text-anchor="middle">San Marzano</text>
+    </g>
+    <g id="citrus">
+      <use href="#sheet"/><text class="poster" x="16" y="52">Agro</text>
+      <use href="#fruit" transform="translate(113 200) scale(1.13)" color="#ffce2e"/>
+      <text class="caps" x="18" y="330">LIMONI DI SORRENTO</text>
+    </g>
+    <g id="tea">
+      <use href="#card"/><use href="#card" y="189" color="#fff9ef"/>
+      <text class="serif" style="font-size:56px;font-style:italic" x="114" y="99" text-anchor="middle">Caffè</text>
+      <g fill="currentColor"><path d="M45 241h117q-1 59-58 59t-59-59M35 308h147v5H35z"/>
+        <circle cx="164" cy="257" r="17" fill="none" stroke="currentColor" stroke-width="8"/></g>
+    </g>
+    <g id="beach">
+      <use href="#sheet"/><path d="M0 206q87-48 228-31v175H0z" fill="#ffd998"/>
+      <use href="#parasol" transform="translate(118 143) scale(1.28)"/>
+      <path d="M23 252h176l-16 8H37z" fill="#d08851"/>
+      <text x="114" y="51" text-anchor="middle" class="serif" style="font-size:35px;font-style:italic">Spiaggia</text>
+      <text x="114" y="326" class="caps" text-anchor="middle" fill="#203532">BAGNI • 1964</text>
+    </g>
+    <g id="pass">
+      <use href="#card"/><use href="#card" y="189" color="#fff9ea"/>
+      <text x="15" y="29" class="caps">VILLA SOLE</text><text x="14" y="121" class="serif headline">08</text>
+      <use href="#sun" color="#ffb13e" transform="translate(179 90) scale(3)"/>
+      <g fill="#162f38"><text x="16" y="223" class="caps">POOL PASS</text><text x="16" y="262" class="heading serif">Villa Sole</text></g>
+      <rect x="16" y="287" width="196" height="42" fill="url(#barcode)"/>
+    </g>
+    <g id="forecast">
+      <use href="#sheet"/>
+      <text x="16" y="31" class="subhead">Ischia</text><text x="16" y="118" class="headline">26°</text>
+      <circle cx="164" cy="146" r="40" fill="#ffb744"/>
+      <path fill="#fffef6" d="M38 184a21 21 0 0 1 26-33 32 32 0 0 1 60 8q25-6 26 25z"/>
+      <text x="18" y="227">Light breeze</text><text x="177" y="227">9 km/h</text>
+      <path fill="none" stroke="#fff" opacity=".5" d="M16 245h196M16 275h196M16 305h196"/>
+      <text x="18" y="265">Tomorrow</text><text x="18" y="295">Thursday</text><text x="18" y="325">Friday</text>
+      <text x="192" y="265">28°</text><text x="192" y="295">27°</text><text x="192" y="325">29°</text>
+    </g>
+    <g id="tides">
+      <use href="#card"/><use href="#card" y="189" color="#fffdf6"/>
+      <text x="16" y="25" class="caps">SEA LEVEL</text><text x="15" y="67" class="serif" style="font-size:38px">0.42 m</text>
+      <path d="M0 117Q39 173 78 116t85 0q38 42 65-16v61H0z" opacity=".6"/>
+      <path d="M0 142Q38 99 90 139t88-5q24-24 50-13v40H0z"/>
+      <text x="17" y="218" class="caps" fill="#162f38">WIND SPEED</text>
+      <path fill="currentColor" d="M15 331v-42h17v42zm26 0v-62h17v62zm26 0v-82h17v82zm26 0v-55h17v55zm26 0v-22h17v22zm26 0v-65h17v65zm26 0v-83h17v83zm26 0v-48h17v48z"/>
+    </g>
+    <g id="calendar">
+      <use href="#sheet"/><text x="18" y="33" class="caps">SELECT DATES</text>
+      <text x="16" y="82" class="serif poster">July</text>
+      <rect x="43" y="137" width="113" height="29" rx="14" fill="#ffae58"/>
+      <g style="font-variant-numeric:tabular-nums">
+        <text x="78 106 134 162 190" y="123">12345</text>
+        <text x="22 50 78 106 131 137 159 165 187 193" y="155">6789101112</text>
+        <text x="19 25 47 53 75 81 103 109 131 137 159 165 187 193" y="187">13141516171819</text>
+        <text x="19 25 47 53 75 81 103 109 131 137 159 165 187 193" y="219">20212223242526</text>
+        <text x="19 25 47 53 75 81 103 109 131 137" y="251">2728293031</text>
+      </g>
+      <rect x="18" y="295" width="192" height="36" rx="18"/><text x="114" y="317" text-anchor="middle" fill="currentColor">Choose dates</text>
+    </g>
+    <g id="sailing">
+      <use href="#sheet"/><text x="17" y="41" class="serif heading">Sailing club</text>
+      <path d="M0 138h228v212H0z" fill="#155094"/>
+      <use href="#boat" transform="translate(32 176) scale(1.75)"/><use href="#boat" transform="translate(124 224) scale(2.25)"/>
+      <use href="#glints" color="#72bad4" x="117" y="152"/><use href="#glints" color="#72bad4" x="34" y="253"/>
+      <text x="19" y="329" class="caps" fill="#fff">COURSES</text><use href="#arrow" x="202" y="321" color="#fff"/>
+    </g>
+    <g id="room">
+      <use href="#sheet"/>
+      <svg width="228" height="213" viewBox="50 0 273 255"><use href="#pool"/></svg>
+      <text x="15" y="246" class="serif heading">Pool suite</text><text x="16" y="270">2 guests · 42 m²</text>
+      <text x="16" y="325">€175 / night</text><rect x="128" y="302" width="86" height="34" rx="17"/>
+      <text x="171" y="323" text-anchor="middle" fill="currentColor">Reserve</text>
+    </g>
+    <g id="dispatch">
+      <use href="#sheet"/><text x="14" y="48" class="heading serif">Island notes</text>
+      <svg x="14" y="71" width="200" height="151" viewBox="75 0 402 304"><use href="#salina"/></svg>
+      <text x="14" y="250" class="caps">ISSUE 08</text><text x="14" y="283" class="heading serif">Last light</text>
+      <text x="14" y="326">Read story</text><use href="#arrow" color="#e06748" x="198" y="318"/>
+    </g>
+    <g id="stay">
+      <use href="#sheet"/>
+      <svg width="228" height="226" viewBox="212 0 306 304"><use href="#capri"/></svg>
+      <text x="16" y="266" class="serif heading">Casa Marina</text><text x="17" y="288">Anacapri, Italy</text>
+      <text x="17" y="330">€110 / night</text><text x="143" y="330">View room</text>
+    </g>
+    <g id="sunset">
+      <use href="#sheet"/><circle cx="114" cy="123" r="78" fill="#ff7144"/>
+      <path d="M0 181q70-34 113-13t115-57v239H0z"/>
+      <use href="#glints" x="81" y="185" color="#ff9955"/>
+      <text class="serif" x="16" y="319" style="font-size:42px" fill="currentColor">Tramonto</text>
+    </g>
+    <clipPath id="viewport"><rect x="-540" y="-220" width="1080" height="440"/></clipPath>
+  </defs>
+
+  <rect width="1080" height="440" fill="#eae9e5"/>
+  <g transform="translate(540 220)" clip-path="url(#viewport)" fill="#14292f" color="#14292f">
+    <g id="zoom"><g id="east"><g id="south">
+      <rect x="-3000" y="-1600" width="8200" height="3700" fill="url(#grid)"/>
+
+      <!-- Six bands, with the original home pages and prints in the middle two. -->
+      <g transform="translate(-2516 -1036)">
+        <use href="#folio" color="#fff8dd" fill="#244a80"/><use href="#press" x="256" color="#1c4246" fill="#fff6df"/>
+        <use href="#vase" x="512" color="#ffa569" fill="#9d3927"/><use href="#groove" x="768" color="#f6f3de" fill="#194d42"/>
+        <use href="#rays" x="1024" color="#f2b836"/><use href="#album" x="1280" color="#de7358"/>
+        <use href="#jazz" x="1536" color="#252443" fill="#f9cdb7"/><use href="#sunset" x="1792" color="#ffcf99" fill="#733453"/>
+        <use href="#dispatch" x="2048" color="#fffaf1"/><use href="#bay" x="2304"/>
+        <use href="#tides" x="2560" color="#254353" fill="#b9e2ef"/><use href="#sailing" x="2816" color="#c9ecf4"/>
+        <use href="#regatta" x="3072" color="#fffdf2" fill="#2b51a4"/><use href="#mare" x="3328" color="#194678" fill="#fff9d9"/>
+        <use href="#pass" x="3584" color="#355e4b" fill="#fff9ec"/><use href="#room" x="3840" color="#fffdf6"/>
+        <use href="#calendar" x="4096" color="#fffdf6"/><use href="#stay" x="4352" color="#f9d195"/>
+        <use href="#beach" x="4608" color="#a7d4e3"/><use href="#rays" x="4864" color="#ef7353"/>
+        <use href="#tea" x="5120" color="#392f24" fill="#fff1d2"/><use href="#produce" x="5376" color="#ffe6ac"/>
+        <use href="#citrus" x="5632" color="#fa7048"/><use href="#badge" x="5888" color="#116b72"/>
+        <use href="#menu" x="6144"/><use href="#vase" x="6400" color="#15284b" fill="#fff9de"/>
+        <use href="#press" x="6656" color="#225299" fill="#fff9de"/><use href="#groove" x="6912" color="#fcd24b"/>
+      </g>
+      <g transform="translate(-2516 -602)">
+        <use href="#forecast" color="#17466e" fill="#fff"/><use href="#tides" x="256" color="#4e9bbb" fill="#fff"/>
+        <use href="#routes" x="512"/><use href="#room" x="1024" color="#fffdf6"/><use href="#pass" x="1280" color="#bd4326" fill="#fff6df"/>
+        <use href="#beach" x="1536" color="#ffb491"/><use href="#regatta" x="1792" color="#114f5a" fill="#fff6df"/>
+        <use href="#frame" x="2048" y="-24"/><text class="label" x="2067" y="-13">Edizioni / Covers</text>
+        <use href="#folio" x="2048" color="#f5c74a"/><use href="#vase" x="2304" color="#fff9eb" fill="#205291"/>
+        <use href="#groove" x="2560" color="#f76339"/><use href="#jazz" x="2816" color="#123c38" fill="#ffc48c"/>
+        <use href="#frame" x="3072" y="-24"/><text class="label" x="3091" y="-13">Porto / Forecast</text>
+        <use href="#forecast" x="3072" color="#277fa1" fill="#fff"/><use href="#tides" x="3328" color="#183e5a" fill="#8ecfd9"/>
+        <use href="#frame" x="3584" y="-24"/><text class="label" x="3603" y="-13">Villa Sole / Booking</text>
+        <use href="#stay" x="3584" color="#fffdf6"/><use href="#calendar" x="3840" color="#fffdf6"/>
+        <use href="#hotel" x="4096"/><use href="#routes" x="4608"/>
+        <use href="#frame" x="5120" y="-24"/><text class="label" x="5139" y="-13">Club / Posters</text>
+        <use href="#mare" x="5120" color="#ffedba" fill="#1b4868"/><use href="#sailing" x="5376" color="#a3dae4"/>
+        <use href="#tea" x="5632" color="#9c3c20" fill="#fff9dc"/><use href="#album" x="5888" color="#f8c338" fill="#3d2441"/>
+        <use href="#jazz" x="6144" color="#ed6a38"/><use href="#rays" x="6400" color="#c7a1c0"/>
+        <use href="#dispatch" x="6656" color="#272745" fill="#fff"/><use href="#sunset" x="6912" color="#f8a577" fill="#222643"/>
+      </g>
+      <g transform="translate(-2516 -168)">
+        <use href="#shop"/><use href="#food" x="512"/>
+        <use href="#groove" x="1024" color="#23544b" fill="#faf1d0"/><use href="#press" x="1280" color="#be4a2d" fill="#fff"/>
+      </g>
+      <g transform="translate(2176 -168)">
+        <use href="#mobile"/><svg y="38" width="156" height="312" viewBox="216 0 152 304"><use href="#ischia"/></svg>
+        <text x="10" y="109" class="serif" style="font-size:44px">Ischia</text><use href="#explore" x="28" y="308"/>
+        <use href="#guide" x="184"/>
+        <use href="#frame" x="428" y="-24"/><text class="label" x="447" y="-13">Villa Sole / Check-in</text>
+        <use href="#room" x="428" color="#174a40" fill="#ffffed"/><use href="#pass" x="684" color="#285459" fill="#fff"/>
+        <use href="#forecast" x="940" color="#164779" fill="#fff"/><use href="#tides" x="1196" color="#15827c" fill="#fff"/>
+        <use href="#vase" x="1452" color="#fffdf4" fill="#ad412a"/><use href="#badge" x="1708" color="#e55930"/>
+        <use href="#citrus" x="1964" color="#c3dccb"/><use href="#produce" x="2220" color="#fff6e5"/>
+      </g>
+      <g transform="translate(-2516 266)">
+        <use href="#mare" color="#9ed4e2"/><use href="#regatta" x="256" color="#fbebad"/>
+        <use href="#sailing" x="512" color="#ffcf75"/><use href="#dispatch" x="768" color="#fffdf4"/>
+        <use href="#sunset" x="1024" color="#ffe7ae" fill="#164550"/><use href="#jazz" x="1280" color="#f58f54"/>
+      </g>
+      <g transform="translate(2000 266)">
+        <use href="#bay"/><use href="#stay" x="256" color="#fff7d4"/>
+        <use href="#frame" x="512" y="-24"/><text class="label" x="531" y="-13">Reading list</text>
+        <use href="#dispatch" x="512" color="#fff9eb"/><use href="#folio" x="768" color="#16493d" fill="#ffce67"/>
+        <use href="#rays" x="1024" color="#f26f32"/><use href="#groove" x="1280" color="#194578" fill="#fff6ea"/>
+        <use href="#press" x="1536" color="#143034" fill="#fff"/><use href="#album" x="1792" color="#fbc5ad" fill="#722135"/>
+        <use href="#regatta" x="2048" color="#417992" fill="#fff"/><use href="#beach" x="2304" color="#d6e5c6"/>
+      </g>
+      <g transform="translate(-2516 700)">
+        <use href="#pass" color="#174883" fill="#fff"/><use href="#calendar" x="256" color="#fffced"/>
+        <use href="#hotel" x="512"/>
+        <use href="#frame" x="1024" y="-24"/><text class="label" x="1043" y="-13">La Perla / Labels</text>
+        <use href="#vase" x="1024" color="#f5b566" fill="#a5372e"/><use href="#badge" x="1280" color="#1e4a83"/>
+        <use href="#tea" x="1536" color="#7d3724" fill="#fff5c4"/><use href="#citrus" x="1792" color="#91c6bf"/>
+        <use href="#shop" x="2048"/><use href="#food" x="2560"/>
+        <use href="#frame" x="3072" y="-24"/><text class="label" x="3091" y="-13">Market / Packaging</text>
+        <use href="#produce" x="3072" color="#ffe2b8"/><use href="#vase" x="3328" color="#235447" fill="#ffcb87"/>
+        <use href="#frame" x="3584" y="-24"/><text class="label" x="3603" y="-13">Summer programme</text>
+        <use href="#jazz" x="3584" color="#ffe7be" fill="#ba3d2f"/><use href="#album" x="3840" color="#f78e69" fill="#203935"/>
+        <use href="#mare" x="4096" color="#197c7c" fill="#fff2ca"/><use href="#sunset" x="4352" color="#fbe395" fill="#56353a"/>
+        <use href="#room" x="4608" color="#fff9eb"/><use href="#beach" x="4864" color="#80badc"/>
+        <use href="#sailing" x="5120" color="#fff9da"/><use href="#forecast" x="5376" color="#224948" fill="#fff"/>
+        <use href="#bay" x="5632"/><use href="#tides" x="5888" color="#307eb1" fill="#fff"/>
+        <use href="#folio" x="6144" color="#ffb989" fill="#253153"/><use href="#press" x="6400" color="#644473" fill="#fff"/>
+        <use href="#rays" x="6656" color="#ffa84e"/><use href="#jazz" x="6912" color="#ebc8ac" fill="#862c46"/>
+      </g>
+      <g transform="translate(-2516 1134)">
+        <use href="#rays" color="#e78551"/><use href="#folio" x="256" color="#fce3b1" fill="#b83620"/>
+        <use href="#groove" x="512" color="#202036" fill="#e59fc9"/><use href="#album" x="768" color="#ffbb44"/>
+        <use href="#jazz" x="1024" color="#144e70" fill="#eff6e7"/><use href="#regatta" x="1280" color="#d7e9f6"/>
+        <use href="#tides" x="1536" color="#27757e" fill="#d1ecdb"/><use href="#forecast" x="1792" color="#426e88" fill="#fff"/>
+        <use href="#stay" x="2048" color="#fffdf6"/><use href="#calendar" x="2304" color="#f3e3cc"/>
+        <use href="#pass" x="2560" color="#613742" fill="#fff"/><use href="#beach" x="2816" color="#f9b698"/>
+        <use href="#sunset" x="3072" color="#ffc1a2" fill="#1f3560"/><use href="#dispatch" x="3328" color="#fff7df"/>
+        <use href="#routes" x="3584"/><use href="#sailing" x="4096" color="#abddd7"/><use href="#regatta" x="4352" color="#fff6cd" fill="#317272"/>
+        <use href="#folio" x="4608" color="#ffcd4c" fill="#1d4a76"/><use href="#vase" x="4864" color="#fffbed" fill="#65958a"/>
+        <use href="#tea" x="5120" color="#af3224" fill="#fff"/><use href="#produce" x="5376" color="#add5c9"/>
+        <use href="#food" x="5632"/><use href="#badge" x="6144" color="#f78d23"/><use href="#citrus" x="6400" color="#fff4df"/>
+        <use href="#press" x="6656" color="#ad391e" fill="#fff"/><use href="#groove" x="6912" color="#ecbabb" fill="#613654"/>
+      </g>
+
+      <g transform="translate(-468 -168)">
+        <use href="#desktop"/>
+        <use href="#capri" y="46"/>
+        <text x="26" y="151" class="serif headline">Capri</text>
+        <use href="#explore" x="31" y="175"/>
+        <g transform="translate(596)">
+          <use href="#mobile"/>
+          <svg y="38" width="156" height="312" viewBox="228 0 152 304"><use href="#capri"/></svg>
+          <text x="10" y="110" class="serif" style="font-size:49px">Capri</text>
+          <use href="#explore" x="28" y="308"/>
+        </g>
+        <use href="#guide" x="780"/>
+      </g>
+      <g transform="translate(556 -168)">
+        <use href="#desktop"/>
+        <use href="#salina" y="46"/>
+        <text x="26" y="151" class="serif headline">Salina</text>
+        <use href="#explore" x="31" y="175"/>
+        <g transform="translate(596)">
+          <use href="#mobile"/>
+          <svg y="38" width="156" height="312" viewBox="281 0 152 304"><use href="#salina"/></svg>
+          <text x="10" y="100" class="serif" style="font-size:44px">Salina</text>
+          <use href="#explore" x="28" y="308"/>
+        </g>
+        <use href="#booking" x="780"/>
+        <text x="792" y="109">Milazzo to Salina</text>
+      </g>
+      <g transform="translate(-468 266)">
+        <use href="#print"/>
+        <text x="19" y="-13" class="label">Print / 01</text>
+        <text class="poster" x="116" y="49" text-anchor="middle">CAPRI</text>
+        <svg x="11" y="62" width="210" height="251" viewBox="183 0 254 304"><use href="#capri"/></svg>
+        <g transform="translate(260)">
+          <use href="#print"/>
+          <text x="19" y="-13" class="label">Print / 02</text>
+          <text class="poster" x="116" y="49" text-anchor="middle">SALINA</text>
+          <svg x="11" y="62" width="210" height="251" viewBox="210 0 254 304"><use href="#salina"/></svg>
+        </g>
+        <g transform="translate(520)">
+          <use href="#print"/>
+          <text x="19" y="-13" class="label">Print / 03</text>
+          <text class="poster" x="116" y="49" text-anchor="middle">ISCHIA</text>
+          <svg x="11" y="62" width="210" height="251" viewBox="160 0 254 304"><use href="#ischia"/></svg>
+        </g>
+      </g>
+      <g transform="translate(312 266)">
+        <use href="#frame" y="-24"/><text x="19" y="-13" class="label">Ferry / Tickets</text>
+        <use href="#ticket" color="#b9e2ef"/>
+        <text x="18" y="93" class="serif heading">Napoli</text><text x="189" y="93" class="serif heading">Capri</text>
+        <text x="255" y="145">12A</text><text x="365" y="23" class="caps" text-anchor="middle">01 / 02</text>
+        <use href="#ticket" y="189" color="#ffbe75"/>
+        <text x="18" y="282" class="serif heading">Napoli</text><text x="189" y="282" class="serif heading">Capri</text>
+        <text x="255" y="334">12B</text><text x="365" y="212" class="caps" text-anchor="middle">02 / 02</text>
+        <use href="#booking" x="444"/>
+        <text x="456" y="109">Napoli to Capri</text>
+      </g>
+      <g transform="translate(1000 266)">
+        <use href="#frame" y="-24"/><text x="19" y="-13" class="label">Journal / Desktop</text>
+        <rect width="492" height="350" fill="#fffdf6"/>
+        <use href="#logo" x="20" y="31"/>
+        <text x="324" y="27">Islands</text><text x="382" y="27">Journal</text><text x="439" y="27">Ferries</text>
+        <svg x="16" y="54" width="221" height="280" viewBox="166 0 240 304"><use href="#ischia"/></svg>
+        <text x="260" y="120" class="caps">THE JOURNAL</text>
+        <text x="258" y="170" class="serif" style="font-size:39px">A summer<tspan x="258" dy="40">on Ischia</tspan></text>
+        <text x="260" y="272">Read the story</text><use href="#arrow" x="339" y="264"/>
+      </g>
+      <g transform="translate(1580 -168)">
+        <use href="#desktop"/>
+        <use href="#ischia" y="46"/>
+        <text x="26" y="151" class="serif headline">Ischia</text>
+        <use href="#explore" x="31" y="175"/>
+        <use href="#guide" y="434"/>
+        <use href="#booking" x="184" y="434"/>
+        <text x="196" y="543">Napoli to Ischia</text>
+      </g>
+      <g transform="translate(-980 -168)">
+        <use href="#frame" y="-24"/><text class="label" x="19" y="-13">Identity</text>
+        <rect width="424" height="350" fill="#fffdf6"/>
+        <use href="#logo" transform="translate(65 174) scale(4)"/>
+        <path fill="#ff6138" d="M0 284h106v66H0z"/><path fill="#ffbe75" d="M106 284h106v66H106z"/>
+        <path fill="#b9e2ef" d="M212 284h106v66H212z"/><path fill="#1167af" d="M318 284h106v66H318z"/>
+        <use href="#frame" y="410"/><text class="label" x="19" y="421">Typography</text>
+        <rect y="434" width="424" height="350" fill="#14292f"/>
+        <text x="212" y="623" fill="#fffdf6" class="serif" style="font-size:164px" text-anchor="middle">Aa</text>
+        <text fill="#fffdf6" x="212" y="705" text-anchor="middle" class="subhead">ABCDEFGHIJKLMNOPQRSTUVWXYZ</text>
+        <text fill="#fffdf6" x="212" y="730" text-anchor="middle" class="subhead">abcdefghijklmnopqrstuvwxyz</text>
+      </g>
+    </g></g></g>
+  </g>
+</svg>

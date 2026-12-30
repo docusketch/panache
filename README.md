@@ -4,6 +4,8 @@
 
 If you love the **benefits of HTML prototyping** but miss having **a big canvas like Figma**, Panache is for you.
 
+![An island travel design board panning and zooming on a Panache canvas](docs/isola.svg)
+
 ## Usage
 
 Give your agent the GitHub URL and tell it what you want to explore. For example:
