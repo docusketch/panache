@@ -14,7 +14,7 @@ While idle, the board renders sharper previews one at a time, up to 2× and 2,04
 
 ## Moving the camera
 
-`camera.js` turns wheel, pointer, touch and keyboard input into one translation and scale per animation frame. `camera.css` clips the viewport without creating a scroll container. To zoom around a cursor, the camera keeps the same world point under that cursor as the scale changes.
+`camera.js` turns wheel, pointer, touch and keyboard input into one translation and scale per animation frame. `scroll.js` decides whether a wheel gesture belongs to the board or to content that scrolls. `camera.css` clips the viewport without creating a scroll container. To zoom around a cursor, the camera keeps the same world point under that cursor as the scale changes.
 
 `board.js` draws previews on one Canvas 2D canvas: the overview at a distance and, closer in, only visible designs. Live HTML sits above the canvas, which omits its preview or clears its rectangle from the overview so transparent areas don't show stale pixels. Use non-overlapping frames.
 

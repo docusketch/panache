@@ -74,7 +74,7 @@ Headings and labels between frames can be HTML in one layer under the canvas. Cr
 
 ## Use the camera without frames
 
-For a map or diagram, call `camera()` directly. It needs only `camera.js` and `camera.css`, and draws no previews. Save this beside `src/` and serve it the same way.
+For a map or diagram, call `camera()` directly. It needs only `camera.js`, `scroll.js` and `camera.css`, and draws no previews. Save this beside `src/` and serve it the same way.
 
 ```html
 <!doctype html>
