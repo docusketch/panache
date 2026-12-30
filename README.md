@@ -1,4 +1,4 @@
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-logo-dark.svg"><img src="docs/readme-logo.svg" alt="Panache" width="220"></picture></p>
+<p><img src="docs/readme-logo.svg" alt="Panache" width="220"></p>
 
 **Panache** is a buttery-smooth canvas you can use to lay out your designs in HTML.
 
