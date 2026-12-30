@@ -26,10 +26,49 @@ Keep the three files in [src](../src/) together. Save this as `index.html` besid
 
 Select Ivory, check its box, visit Coral, then zoom out. The check should remain visible. Return to Ivory and uncheck it.
 
+## Draw lines over frames
+
+Pass `drawOver(ctx, scale)` to draw arrows, connectors or marks on top of the frames. Coordinates are the same world pixels as your frames. Panache calls it on every draw, keeps it in step with the camera and shows it over previews and live HTML alike, so draw each line once and don't track zoom or selection. Clicks pass through to the frames.
+
+Replace the script above with this one. The arrow starts inside Ivory and ends at Coral. It stays on top while you zoom, pan and select either frame.
+
+```html
+<script type="module">
+  import { board, prepare } from './src/board.js'
+
+  const frames = ['Ivory', 'Coral'].map((name, i) => ({
+    id: name, x: i * 480, y: 0, width: 320, height: 240,
+    html: `<article style="height:100%;display:grid;place-items:center;background:${i ? '#ff957d' : '#f4f3ea'}">
+      <label><input type="checkbox"> ${name}</label>
+    </article>`,
+  }))
+  // Build paths once. drawOver runs on every frame of a pan or zoom.
+  const line = new Path2D('M230 120H400V60H466'), head = new Path2D('M480 60l-14 -7v14z')
+  const canvas = board(document.querySelector('main'), await prepare(frames), {
+    drawOver(ctx, scale) {
+      ctx.strokeStyle = ctx.fillStyle = '#1463ff'
+      ctx.lineWidth = Math.max(3, 1.5 / scale) // 3 world pixels, but never thinner than 1.5 on screen
+      ctx.stroke(line)
+      ctx.fill(head)
+    },
+  })
+</script>
+```
+
+Only draw in `drawOver`: no layout reads, DOM changes or new paths. Every stroke costs time on every frame, most of all with the whole board in view, so use `scale` to skip halos and other fine detail when zoomed out. When only the lines change, call `canvas.redraw()`.
+
+Avoid two shortcuts that look right. Each dropped most frames at some zoom level when Chrome ran [without a GPU](../benchmarks/README.md#compare-ways-to-draw-lines-over-frames). A fast Mac can hide the cost:
+
+- **Don't put an HTML or SVG layer the size of the board above the canvas.** It can pan smoothly until the first zoom, then the browser has to redraw that huge layer at each new scale. `drawOver` also drops frames without a GPU when the whole board is in view, but holds up at closer zooms.
+- **Don't raise `imageSmoothingQuality` on the board's canvas.** The browser then filters the large previews again on every frame. Panache already keeps smaller copies of each preview, so small text stays as readable as its size allows.
+
+Headings and labels between frames can be HTML in one layer under the canvas. Create the layer before the board, pass it to `direct(el)` from `camera.js` once, move it in `onMove(cam)` with `translate(${cam.x}px, ${cam.y}px) scale(${cam.s})` from a `0 0` transform origin, and `prepend` it to the container after `board()` returns. On a board of 19 phones that layer had no measurable cost.
+
 ## Bring your own HTML
 
 - Give each independently interactive design a stable ID and non-overlapping bounds in CSS pixels. Start at nonnegative coordinates. Grouping a whole row into one frame keeps every neighbor live after one edit.
 - Use trusted markup only. Attach behavior in `mount(node)` and scope selectors to `node`. See the [demo](../index.html) for a working button, a keyboard-accessible frame picker and frames of different sizes.
+- Don't use `backdrop-filter` in frame HTML, or in page chrome that touches the board, such as a sticky top bar. The GPU has to blur what is behind it again on every frame of a move. Panning a flow map at 100% on an Apple M6 virtual machine took 6.1–7.3 ms of GPU work a frame with blurred buttons and a blurred top bar, and 0.4 ms without. The bar alone took 3.6–4.3 ms zoomed out. Use a solid or translucent background.
 - For embedded pages, scripts or external styles, supply a matching `preview` image URL. Use the same origin or a server that allows CORS. Only same-origin iframes can forward gestures to the camera.
 - In a framework, create the board once in an empty, positioned container with a defined size. Call `canvas.update(await prepare(nextFrames))` when designs change and `canvas.destroy()` on teardown. Keep saved data outside the board if it must survive a reload.
 

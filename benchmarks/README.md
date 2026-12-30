@@ -14,6 +14,37 @@ The tour is what a person does with a trackpad. It pinches from the whole board 
 - Virtualized HTML starts with the same DOM. On every camera move it detaches groups more than one viewport away and reattaches them on return. Each phone group and each mixed design is a group.
 - Canvas 2D runs `prepare` and `board`. The benchmark checks that the board reports `2d`.
 
+## Compare ways to draw lines over frames
+
+The 762-design tour has nothing above the board, so it can't show what lines cost. Choose **Lines over frames**, or open `/benchmarks/?lines`, after changing how previews or `drawOver` are drawn. It plays a 16-second tour of a flow map, 19 phones on a board of about 11,900 × 9,100 pixels with 60 lines between them, in four ways:
+
+- **No lines** is the floor.
+- **drawOver** is the supported way.
+- **World-sized SVG** moves the same lines in one SVG above the board.
+- **drawOver, medium smoothing** also raises `imageSmoothingQuality` on the board's canvas.
+
+The tour pans the whole board, one section and single phones. The table reports frames on time for each, because the slow versions fail at different zooms and an average hides that. Compare each column with **No lines** from the same run.
+
+Three runs in a Linux orb without a GPU, Chrome 159, December 30, 2026, at 1,308 × 939 CSS pixels, 2× and 60 Hz:
+
+| Metric | No lines | drawOver | World-sized SVG | drawOver, medium smoothing |
+| --- | ---: | ---: | ---: | ---: |
+| Average FPS ↑ | 50.3–53.4 | 44.8–47.3 | 38.0–39.4 | 39.4–40.4 |
+| On time, whole board ↑ | 64.7–84.1% | 40.9–61.0% | 74.5–80.7% | 4.2–5.2% |
+| On time, one section ↑ | 100.0% | 99.2–100.0% | 13.8–25.8% | 99.2–100.0% |
+| On time, reading size ↑ | 99.2–100.0% | 96.1–99.2% | 94.4–98.5% | 97.7–100.0% |
+| On time, whole board right after zooming out ↑ | 67.7–83.4% | 16.7–24.3% | 11.3–14.3% | 0.0% |
+
+Without a GPU, drawing the whole board at 2× already takes about a full 60 Hz frame before any lines, so `drawOver` misses frames there. It misses more right after zooming out, while live HTML is still up and the lines need the second canvas. The SVG pans well until the first zoom, then falls behind on one section and back at the whole board. At 1×, two runs of `drawOver` kept 99.9–100% of frames on time and the SVG 78–80%.
+
+All four modes draw the same lines, halos included. The guide suggests skipping halos when zoomed out, which makes `drawOver` cheaper than it is here.
+
+One earlier run on a Mac with an Apple GPU, at 2,506 × 1,439 CSS pixels, 2× and 70 Hz, kept every frame on time in all four modes. `drawOver` cost no frames there. Don't use that run to judge the SVG: it was drawn under live phones and clipped at the board's left edge, which has since been fixed. Timings also come from animation frame callbacks, which can stay on time while the GPU presents late, so comparing the four on a fast GPU takes a performance trace.
+
+## What the benchmarks can't catch
+
+No design or page chrome here uses `backdrop-filter`, so neither benchmark shows what blur costs. Blur adds GPU work to every frame of a move, and a frame callback can stay on time while that work grows. See [bringing your own HTML](../docs/using-panache.md#bring-your-own-html) for measurements. To check a board for it, record a performance trace and compare GPU time with the blur on and off.
+
 ## What makes the comparison fair
 
 The tour is timed by the clock and moves the camera by relative amounts. A slower mode follows the same path in the same 21 seconds, so it draws fewer frames, and those missed frames count against it. Every mode ends on the same spot. A mode that ends more than 2 px off the route is flagged.

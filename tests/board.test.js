@@ -1,7 +1,7 @@
 import { board, prepare } from '../src/board.js'
 import {
   assert, background, camState, centre, click, colour, drag, equal, frameCentre, hideTab, keyDown, keyUp, mount, near,
-  pixel, press, rested, sameCam, settle, showTab, skip, sleep, solid, test, toScreen, type, until, wheel,
+  pixel, press, rested, sameCam, settle, showTab, shown, skip, sleep, solid, test, toScreen, type, until, wheel,
 } from './harness.js'
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255]
@@ -309,24 +309,140 @@ test('changed frames keep their state through visits, zoom and update', async ()
   near(centre(button)[0] - x0, 50 * a.cam.s, 1, 'button moved with its frame')
 })
 
+// ---- Marks over frames ----
+
+test('marks drawn over frames stay on top of previews and live HTML', async () => {
+  const GREEN = [0, 255, 0, 255]
+  const a = await mount([solid('red', 0, 0, 'rgb(255,0,0)', [2000, 1500]), solid('blue', 2400, 0, 'rgb(0,0,255)', [2000, 1500])], {
+    // A bar from inside the red frame to inside the blue one, in world pixels.
+    drawOver(ctx) {
+      ctx.fillStyle = 'rgb(0,255,0)'
+      ctx.fillRect(900, 650, 2500, 200)
+    },
+  })
+  const check = async when => {
+    colour(await shown(...toScreen(a, 1000, 750)), GREEN, `mark over the red frame ${when}`)
+    colour(await shown(...toScreen(a, 1000, 550)), RED, `red frame above the mark ${when}`)
+  }
+  const inserted = () => a.view.querySelector('.cam-world').childElementCount
+  await rested(a.cam)
+  equal(inserted(), 0, 'live frames at overview')
+  await check('at overview')
+  colour(await shown(...toScreen(a, 3000, 750)), GREEN, 'mark over the blue frame')
+
+  a.cam.place(.42, 1000, 750)
+  await rested(a.cam)
+  equal(inserted(), 0, 'live frames before the pinch')
+  await wheel(...toScreen(a, 1000, 750), 0, -20, 2)
+  await until(inserted, 'HTML predicted by the pinch')
+  await check('as a pinch inserts live HTML')
+  // In and out across the scales where live HTML comes and goes, looking at every step, not only at rest.
+  for (let i = 0; i < 40; i++) {
+    await wheel(...toScreen(a, 1000, 750), 0, i % 20 < 10 ? 20 : -20, 2)
+    colour(await shown(...toScreen(a, 1000, 750)), GREEN, `mark during zoom step ${i}`)
+    if (i % 10 === 9) await rested(a.cam)
+  }
+  await click(...toScreen(a, 1000, 750))
+  await rested(a.cam)
+  equal(a.selected?.id, 'red', 'selection through the mark')
+  await check('with the frame selected')
+
+  a.view.focus()
+  await press('Escape')
+  a.cam.glide(a.board.fit())
+  await rested(a.cam)
+  equal(inserted(), 0, 'live frames back at overview')
+  await check('back at overview')
+
+  // Chrome paints right after an animation callback, so a glide must not insert HTML there without its marks.
+  const alone = await new Promise(resolve => requestAnimationFrame(() => {
+    a.cam.glide({ x: 1000, y: 750, s: 1 })
+    resolve(inserted() > 0)
+  }))
+  assert(!alone, 'a glide inserted HTML before the marks could be drawn over it')
+  await until(inserted, 'HTML predicted by the glide')
+  await check('as a glide inserts live HTML')
+
+  a.cam.place(.42, 1000, 750)
+  await rested(a.cam)
+  equal(inserted(), 0, 'live frames before the pan')
+  await wheel(...toScreen(a, 1000, 750), 20, 0)
+  await until(inserted, 'HTML predicted by the pan')
+  await check('as a pan inserts live HTML')
+})
+
+test('redraw shows changed marks and keeps the sharp previews', async () => {
+  let color = 'rgb(255,0,0)'
+  const a = await mount([{ ...striped(), width: 200, height: 150 }, solid('large', 500, 0, 'white', [10000, 10000])], {
+    drawOver(ctx) { ctx.fillStyle = color; ctx.fillRect(0, 0, 50, 50) },
+  })
+  a.cam.place(2, 100, 75)
+  const [x, y] = frameCentre(a, 'stripes'), mark = toScreen(a, 25, 25)
+  const sharp = () => pixel(a, x, y)[0] > 245 && pixel(a, x + 1, y)[2] > 245
+  await until(sharp, 'individual red and blue stripes')
+  colour(await shown(...mark), RED, 'mark before')
+  color = 'rgb(0,0,255)'
+  a.board.redraw()
+  assert(sharp(), 'redraw dropped the sharp preview')
+  colour(await shown(...mark), BLUE, 'mark after redraw')
+})
+
 // ---- Previews ----
 
-test('idle previews resolve fine detail without activating the frame', async () => {
-  // A large second design reduces the initial density below half a pixel per CSS pixel.
+// Red, then blue columns, 400 wide in all.
+const striped = (column = 1) => {
   const stripes = document.createElement('canvas')
   stripes.width = 400
   stripes.height = 300
   const ctx = stripes.getContext('2d')
   for (let x = 0; x < 400; x++) {
-    ctx.fillStyle = x % 2 ? 'blue' : 'red'
+    ctx.fillStyle = Math.floor(x / column) % 2 ? 'blue' : 'red'
     ctx.fillRect(x, 0, 1, 300)
   }
-  const f = { ...solid('stripes', 0, 0, 'black'), preview: stripes.toDataURL() }
+  return { ...solid('stripes', 0, 0, 'black', [400, 300]), preview: stripes.toDataURL() }
+}
+// Averaged, the stripes are purple. Where drawing skips pixels, some columns stay red or blue.
+const blended = (t, label, reach = 8) => {
+  const [x, y] = frameCentre(t, 'stripes')
+  for (let i = -reach; i < reach; i++) {
+    const [r, g, b, a] = pixel(t, x + i, y)
+    assert(Math.abs(r - 127) < 40 && Math.abs(b - 127) < 40 && g < 8 && a === 255, `${label}: column ${i} is rgba(${r}, ${g}, ${b}, ${a}), not a blend`)
+  }
+}
+
+test('small previews average fine detail instead of skipping it', async () => {
+  // The distant second frame makes the board large enough to draw both the overview and single previews.
+  const a = await mount([striped(), solid('far', 10000, 0, 'white')])
+  a.cam.place(.1, 200, 150)
+  blended(a, 'overview')
+  a.cam.place(.4, 200, 150)
+  blended(a, 'preview')
+  // Columns wide enough to survive in the full overview, so only its smaller copies can blend them.
+  const b = await mount([striped(8), solid('far', 10000, 0, 'white')])
+  b.cam.place(.03, 200, 150)
+  blended(b, 'small overview', 4)
+  // Turned on its side: narrow, but long enough to need smaller copies.
+  const rows = document.createElement('canvas')
+  rows.width = 60
+  rows.height = 1000
+  const ctx = rows.getContext('2d')
+  for (let y = 0; y < 1000; y++) { ctx.fillStyle = y % 2 ? 'blue' : 'red'; ctx.fillRect(0, y, 60, 1) }
+  const c = await mount([{ ...solid('narrow', 0, 0, 'black', [60, 1000]), preview: rows.toDataURL() }])
+  c.cam.place(.14, 30, 500)
+  const [x, y] = frameCentre(c, 'narrow')
+  for (let i = 0; i < 14; i++) colour(pixel(c, x, y + i), [127, 0, 127, 255], `narrow preview row ${i}`)
+})
+
+test('idle previews resolve fine detail without activating the frame', async () => {
+  // A large second design reduces the initial density below half a pixel per CSS pixel.
+  const f = { ...striped(), width: 200, height: 150 }
   const a = await mount([f, solid('large', 500, 0, 'white', [10000, 10000])])
   a.cam.place(2, 100, 75)
   const [x, y] = frameCentre(a, 'stripes')
   await until(() => pixel(a, x, y)[0] > 245 && pixel(a, x + 1, y)[2] > 245, 'individual red and blue stripes')
   equal(a.selections.length, 0, 'preview selected a design')
+  a.cam.place(.6, 100, 75)
+  blended(a, 'sharper preview drawn small')
   await a.board.update(await prepare([solid('stripes', 0, 0, 'green')]))
   a.cam.place(.5, 100, 75)
   await rested(a.cam)

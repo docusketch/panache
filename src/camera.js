@@ -214,8 +214,13 @@ export const camera = (view, world, {
     const dt = Math.min(50, last ? t - last : 1000 / 60)
     last = t
     if (tween) {
-      const k = tween.ms ? Math.min(1, (t - (tween.t0 ??= t)) / tween.ms) : 1, e = 1 - (1 - k) ** 3
       const { from, to } = tween
+      // Prepare in the frame that also moves and draws, so nothing prepared is painted alone.
+      if (tween.t0 == null) {
+        tween.t0 = t
+        if (to.s > c.s) onZoomStart?.(to, vw / 2, vh / 2, to.s)
+      }
+      const k = tween.ms ? Math.min(1, (t - tween.t0) / tween.ms) : 1, e = 1 - (1 - k) ** 3
       c.s = from.s * (to.s / from.s) ** e
       c.x = vw / 2 - (from.x + (to.x - from.x) * e) * c.s
       c.y = vh / 2 - (from.y + (to.y - from.y) * e) * c.s
@@ -534,7 +539,6 @@ export const camera = (view, world, {
     glide: (to, ms = 320) => {
       thrown = null
       easeX = easeY = zoomLeft = 0
-      if (to.s > c.s) onZoomStart?.(to, vw / 2, vh / 2, clampS(to.s))
       tween = { from: { s: c.s, ...api.centre() }, to: { ...to, s: clampS(to.s) }, ms: reduced.matches ? 0 : ms }
       kick()
     },

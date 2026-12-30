@@ -149,6 +149,17 @@ export function pixel(t, x, y) {
   const k = canvas.width / r.width
   return [...canvas.getContext('2d').getImageData(Math.floor((x - r.left) * k), Math.floor((y - r.top) * k), 1, 1).data]
 }
+// The colour the browser really shows at a point of the window, with every layer composited: [r, g, b, a].
+export async function shown(x, y) {
+  const clip = { x: Math.floor(x), y: Math.floor(y), width: 1, height: 1, scale: 1 }
+  const { data } = await cdp('Page.captureScreenshot', { format: 'png', clip })
+  const image = new Image()
+  image.src = `data:image/png;base64,${data}`
+  await image.decode()
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d')
+  ctx.drawImage(image, 0, 0)
+  return [...ctx.getImageData(0, 0, 1, 1).data]
+}
 export const colour = (actual, expected, label) => assert(
   actual.every((v, i) => Math.abs(v - expected[i]) <= 8), `${label}: expected rgba(${expected}), got rgba(${actual})`)
 

@@ -94,7 +94,7 @@ listeners.set('Runtime.bindingCalled', async ({ name, payload }) => {
   try {
     if (method === 'hideTab') await hideTab()
     else if (method === 'showTab') await showTab()
-    else if (/^Input\./.test(method)) result = await page(method, params)
+    else if (/^(Input\.|Page\.captureScreenshot$)/.test(method)) result = await page(method, params)
     else throw Error(`Not allowed: ${method}`)
   } catch (e) { error = e.message }
   await page('Runtime.evaluate', { expression: `__cdpReply(${id}, ${JSON.stringify(error)}, ${JSON.stringify(result)})` })

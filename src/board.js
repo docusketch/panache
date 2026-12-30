@@ -80,6 +80,23 @@ async function raster(f, density, signal) {
   return bitmap
 }
 
+// Shrinking an image by more than half in one draw skips pixels, which breaks up small text. A higher
+// imageSmoothingQuality avoids that by filtering the whole image again on every draw. Halve it once instead.
+function halve(image) {
+  const sizes = [image]
+  while (Math.max(sizes[0].width, sizes[0].height) > 128) {
+    const [from] = sizes, half = document.createElement('canvas')
+    half.width = Math.ceil(from.width / 2)
+    half.height = Math.ceil(from.height / 2)
+    half.getContext('2d').drawImage(from, 0, 0, half.width, half.height)
+    sizes.unshift(half)
+  }
+  return sizes
+}
+
+// The smallest size that still covers the pixels being drawn, or the original.
+const sized = (sizes, width) => sizes.find(image => image.width >= width) ?? sizes.at(-1)
+
 export async function prepare(frames) {
   if (!frames.length) throw Error('A board needs at least one frame')
   const ids = new Set(), designs = new Map()
@@ -111,15 +128,15 @@ export async function prepare(frames) {
   const jobs = designs.values()
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (const placements of jobs) {
-      const bitmap = await raster(placements[0], density)
-      for (const frame of placements) previews.set(frame, bitmap)
+      const sizes = halve(await raster(placements[0], density))
+      for (const frame of placements) previews.set(frame, sizes)
     }
   }))
-  for (const f of frames) ctx.drawImage(previews.get(f), f.x, f.y, f.width, f.height)
-  return { frames, width, height, previews, overview, scale }
+  for (const f of frames) ctx.drawImage(sized(previews.get(f), f.width * scale), f.x, f.y, f.width, f.height)
+  return { frames, width, height, previews, overview: halve(overview), scale }
 }
 
-export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
+export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = {}) {
   let { frames, width, height, overview, previews, scale } = scene
   const stop = new AbortController(), events = { signal: stop.signal }
   const world = document.createElement('div')
@@ -129,6 +146,12 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
   const ctx = canvas.getContext('2d')
   view.prepend(canvas)
+  // drawOver paints on the canvas above, and here instead while any live HTML would cover it.
+  const over = drawOver && document.createElement('canvas'), overCtx = over?.getContext('2d')
+  if (over) {
+    over.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none'
+    view.append(over)
+  }
   // Callers written when a board could also draw with WebGL still learn the renderer.
   onRenderer?.('2d')
   let selected, pressed
@@ -136,7 +159,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
   const sharp = new Map()
   let warming, hoverTimer
 
-  // Key by the shared base bitmap so repeated placements cost one upgrade.
+  // Key by the shared base preview so repeated placements cost one upgrade.
   // Keep only the nearest eight megapixels, separate from the base scene.
   function warm(centre = cam.centre()) {
     warming?.abort()
@@ -148,15 +171,15 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
     const wanted = new Map()
     let remaining = 8e6
     for (const f of nearby) {
-      const image = previews.get(f)
-      if (wanted.has(image)) continue
+      const sizes = previews.get(f), image = sizes.at(-1)
+      if (wanted.has(sizes)) continue
       const { w, h } = rasterSize(f, 2)
       if ((w <= image.width && h <= image.height) || w * h > remaining) continue
-      wanted.set(image, f)
+      wanted.set(sizes, f)
       remaining -= w * h
     }
-    for (const image of sharp.keys()) if (!wanted.has(image)) sharp.delete(image)
-    const queue = [...wanted].filter(([image]) => !sharp.has(image))
+    for (const sizes of sharp.keys()) if (!wanted.has(sizes)) sharp.delete(sizes)
+    const queue = [...wanted].filter(([sizes]) => !sharp.has(sizes))
     const schedule = () => {
       if (!queue.length || signal.aborted) return
       if (window.requestIdleCallback) window.requestIdleCallback(run)
@@ -164,12 +187,12 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
     }
     async function run() {
       if (signal.aborted) return
-      const [image, f] = queue.shift()
+      const [sizes, f] = queue.shift()
       try {
         const bitmap = await raster(f, 2, signal)
         if (signal.aborted) return
-        sharp.set(image, bitmap)
-        if (visible(f) && !live.has(f.id) && f.width * cam.s * Math.min(devicePixelRatio, 2) > image.width) draw(cam)
+        sharp.set(sizes, halve(bitmap))
+        if (visible(f) && !live.has(f.id) && f.width * cam.s * Math.min(devicePixelRatio, 2) > sizes.at(-1).width) draw(cam)
       } catch {
         // A cancelled or unavailable upgrade leaves the original preview intact.
       }
@@ -182,10 +205,28 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
     const d = Math.min(devicePixelRatio, 2), k = c.s * d
     const x = Math.round(c.x * d), y = Math.round(c.y * d)
     const w = Math.round(c.vw * d), h = Math.round(c.vh * d)
+    clear(ctx, w, h)
+    drawPreviews(x, y, k, w, h)
+    if (!drawOver) return
+    // Live HTML comes and goes only as a gesture starts, at rest and on selection, so this never toggles mid-move.
+    const raised = live.size > 0, target = raised ? overCtx : ctx, display = raised ? '' : 'none'
+    if (over.style.display !== display) over.style.display = display
+    if (raised) clear(overCtx, w, h)
+    target.save()
+    target.setTransform(k, 0, 0, k, x, y)
+    drawOver(target, c.s)
+    target.restore()
+  }
+
+  function clear(ctx, w, h) {
+    const { canvas } = ctx
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     ctx.clearRect(0, 0, w, h)
+  }
+
+  function drawPreviews(x, y, k, w, h) {
     if (k <= scale || (width * k <= w * 2 && height * k <= h * 2 && scale < 1)) {
-      ctx.drawImage(overview, x, y, width * k, height * k)
+      ctx.drawImage(sized(overview, width * k), x, y, width * k, height * k)
       // A transparent part of a live frame must not reveal its old preview.
       for (const { frame: f } of live.values()) {
         const l = Math.floor(x + f.x * k), t = Math.floor(y + f.y * k)
@@ -197,9 +238,9 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
       if (live.has(f.id)) continue
       const l = x + f.x * k, t = y + f.y * k
       if (l >= w || t >= h || l + f.width * k <= 0 || t + f.height * k <= 0) continue
-      const image = previews.get(f)
-      const high = f.width * k > image.width && sharp.get(image)
-      ctx.drawImage(high || image, l, t, f.width * k, f.height * k)
+      const sizes = previews.get(f)
+      const high = f.width * k > sizes.at(-1).width && sharp.get(sizes)
+      ctx.drawImage(sized(high || sizes, f.width * k), l, t, f.width * k, f.height * k)
     }
   }
 
@@ -227,7 +268,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
 
   const canPreviewHTML = f => !f.preview && !/<iframe\b/i.test(f.html)
   const detailed = f => visible(f) && canPreviewHTML(f) && (cam.s >= .75 ||
-    (cam.s >= .4 && f.width * cam.s * devicePixelRatio > previews.get(f).width))
+    (cam.s >= .4 && f.width * cam.s * devicePixelRatio > previews.get(f).at(-1).width))
 
   // Predict the reading viewport around the pinch, not the centre of the board.
   // Bound speculative DOM work even on a wall of tiny frames.
@@ -345,6 +386,8 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
   cam.place(initial.s, initial.x, initial.y)
   return {
     cam, focus, fit,
+    // For when only what drawOver draws has changed.
+    redraw() { draw(cam) },
     update(next) {
       warming?.abort()
       sharp.clear()
@@ -375,6 +418,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer } = {}) {
       cam.destroy()
       live.clear()
       canvas.remove()
+      over?.remove()
       world.remove()
     },
   }
