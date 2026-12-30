@@ -34,36 +34,33 @@
     .pop   { fill:var(--accent) }
     .type  { font:italic 134px 'Times New Roman',serif; letter-spacing:-.07em; text-anchor:middle }
 
-    /* Hold all three tracks together at the type specimen, overview and chart studies. */
+    /* Stagger the turns, with brief rests at the type, overview and chart studies. */
     @media (prefers-reduced-motion:no-preference) {
-      #across, #down, .lens { animation:22s cubic-bezier(.12,0,.88,1) infinite }
+      #across, #down, .lens { animation:22s cubic-bezier(.52,0,.48,1) infinite }
       #across { animation-name:across }
       #down { animation-name:down }
       .lens { animation-name:zoom }
     }
     @keyframes across {
-      /* Pick up speed during the first pullback. Match the pan speed across the seam. */
-      0%, 100% { transform:translateX(0); animation-timing-function:cubic-bezier(.25,.18,.75,.65) }
-      7.5% { transform:translateX(-410px); animation-timing-function:cubic-bezier(.2,.162,.8,.856) }
-      19% { transform:translateX(-1500px); animation-timing-function:cubic-bezier(.2,.292,.88,1) }
-      29%, 38% { transform:translateX(-1968px) }
-      51%, 55% { transform:translateX(-984px) }
-      69%, 76% { transform:translateX(0) }
-      88% { transform:translateX(290px); animation-timing-function:cubic-bezier(.15,0,.8,.674) }
+      /* Match the horizontal velocity at both ends of the loop. */
+      0%, 100% { transform:translateX(0); animation-timing-function:cubic-bezier(.32,.155,.6,1) }
+      31%, 35% { transform:translateX(-1968px) }
+      52%, 54% { transform:translateX(-984px) }
+      72%, 76% { transform:translateX(0) }
+      90% { transform:translateX(246px); animation-timing-function:cubic-bezier(.36,0,.6,.5) }
     }
     @keyframes down {
-      0%, 7%, 98%, 100% { transform:translateY(0) }
-      25%, 35% { transform:translateY(414px) }
-      51%, 55% { transform:translateY(-207px) }
-      71%, 78% { transform:translateY(-828px) }
+      0%, 3%, 100% { transform:translateY(0) }
+      28%, 34% { transform:translateY(414px) }
+      52%, 54% { transform:translateY(-207px) }
+      73%, 76% { transform:translateY(-828px) }
     }
     /* Two identical scales give a gentler change in magnification at the wide end. */
     @keyframes zoom {
-      0%, 4%, 28%, 35%, 72%, 78%, 100% { transform:scale(1) }
-      15%, 19% { transform:scale(.68) }
-      51%, 55% { transform:scale(.38); animation-timing-function:cubic-bezier(.12,0,.88,.88) }
-      59% { transform:scale(.43); animation-timing-function:cubic-bezier(.15,.043,.88,1) }
-      88% { transform:scale(.76) }
+      0%, 30%, 34%, 73%, 75%, 100% { transform:scale(1) }
+      16% { transform:scale(.68) }
+      52%, 54% { transform:scale(.38) }
+      87% { transform:scale(.76) }
     }
   </style>
   <defs>
