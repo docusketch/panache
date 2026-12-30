@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs tests/index.html in headless Chrome and prints the results. Needs Node 22 or later and Chrome or Chromium;
-// no packages. The page sends real keyboard, mouse and wheel input through the DevTools protocol (Input.* only).
+// no packages. The page sends real keyboard, mouse and wheel input through the DevTools protocol, and can hide its tab.
 //
 //   node tests/run.mjs            every test
 //   node tests/run.mjs zoom       tests whose name contains "zoom"
@@ -73,14 +73,29 @@ await page('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, dev
 await page('Emulation.setFocusEmulationEnabled', { enabled: true })
 await page('Runtime.addBinding', { name: '__cdp' })
 
+// Focus emulation keeps a page visible behind other tabs, so it is off while the tab is hidden.
+let cover
+async function hideTab() {
+  await page('Emulation.setFocusEmulationEnabled', { enabled: false })
+  cover = (await send('Target.createTarget', { url: 'about:blank' })).targetId
+  await send('Target.activateTarget', { targetId: cover })
+}
+async function showTab() {
+  await send('Target.activateTarget', { targetId })
+  await send('Target.closeTarget', { targetId: cover })
+  await page('Emulation.setFocusEmulationEnabled', { enabled: true })
+}
+
 // The page asks for input with __cdp(JSON) and hears back through __cdpReply(id, error, result).
 listeners.set('Runtime.bindingCalled', async ({ name, payload }) => {
   if (name !== '__cdp') return
   const { id, method, params } = JSON.parse(payload)
   let error = null, result = null
   try {
-    if (!/^Input\./.test(method)) throw Error(`Not allowed: ${method}`)
-    result = await page(method, params)
+    if (method === 'hideTab') await hideTab()
+    else if (method === 'showTab') await showTab()
+    else if (/^Input\./.test(method)) result = await page(method, params)
+    else throw Error(`Not allowed: ${method}`)
   } catch (e) { error = e.message }
   await page('Runtime.evaluate', { expression: `__cdpReply(${id}, ${JSON.stringify(error)}, ${JSON.stringify(result)})` })
 })

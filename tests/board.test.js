@@ -1,7 +1,7 @@
 import { board, prepare } from '../src/board.js'
 import {
-  assert, background, camState, centre, click, colour, drag, equal, frameCentre, keyDown, keyUp, mount, near, pixel,
-  press, rested, sameCam, settle, solid, test, toScreen, type, until, wheel,
+  assert, background, camState, centre, click, colour, drag, equal, frameCentre, hideTab, keyDown, keyUp, mount, near,
+  pixel, press, rested, sameCam, settle, showTab, skip, sleep, solid, test, toScreen, type, until, wheel,
 } from './harness.js'
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255]
@@ -345,4 +345,21 @@ test('the canvas draws previews at overview and detail scales', async () => {
   colour(pixel(a, ...toScreen(a, 100, 75)), RED, 'red frame zoomed in')
   colour(pixel(a, ...toScreen(a, 340, 75)), BLUE, 'blue frame zoomed in')
   equal(pixel(a, ...toScreen(a, 220, 75))[3], 0, 'canvas alpha in the gap between frames zoomed in')
+})
+
+test('previews prepared in a hidden tab keep the page styles', async () => {
+  // Only HTML-in-Canvas can see the page's stylesheets.
+  if (!CanvasRenderingContext2D.prototype.drawElementImage || !HTMLCanvasElement.prototype.requestPaint) skip('needs HTML-in-Canvas')
+  const style = document.createElement('style')
+  style.textContent = '.page-styled { width: 100%; height: 100%; background: blue }'
+  document.head.append(style)
+  try {
+    await hideTab()
+    // Large enough to fit below the scale where live HTML replaces the preview.
+    const mounting = mount([{ ...solid('styled', 0, 0, 'red', [2000, 1500]), html: '<div class="page-styled"></div>' }])
+    // Longer than a visible tab may take to send its first paint.
+    try { await sleep(3000) } finally { await showTab() }
+    const a = await mounting
+    colour(pixel(a, ...frameCentre(a, 'styled')), BLUE, 'frame styled by the page')
+  } finally { style.remove() }
 })

@@ -28,13 +28,20 @@ async function raster(f, density, signal) {
     document.body.append(bitmap)
     const cancel = () => bitmap.remove()
     signal?.addEventListener('abort', cancel)
-    let timer
+    let timer, wait
     try {
       await Promise.all([...node.querySelectorAll('img')].map(img => img.decode()))
       await document.fonts.ready
       signal?.throwIfAborted()
       await new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(Error('No canvas paint')), 2000)
+        // A hidden tab never paints. Allow a full wait each time it is shown.
+        wait = () => {
+          clearTimeout(timer)
+          if (!document.hidden) timer = setTimeout(() => reject(Error('No canvas paint')), 2000)
+        }
+        document.addEventListener('visibilitychange', wait)
+        wait()
+        signal?.addEventListener('abort', reject)
         bitmap.onpaint = () => {
           try {
             signal?.throwIfAborted()
@@ -52,6 +59,7 @@ async function raster(f, density, signal) {
       ctx.reset()
     } finally {
       signal?.removeEventListener('abort', cancel)
+      document.removeEventListener('visibilitychange', wait)
       clearTimeout(timer)
       bitmap.onpaint = null
       bitmap.remove()

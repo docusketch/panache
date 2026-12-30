@@ -63,6 +63,17 @@ export const drag = async (x, y, dx, dy, steps = 6) => {
 // modifiers: 2 is Ctrl.
 export const wheel = (x, y, deltaX, deltaY, modifiers = 0) => mouse('mouseWheel', x, y, { deltaX, deltaY, modifiers })
 
+// Puts another tab in front of this one, so the page is really hidden and stops painting.
+export async function hideTab() {
+  await cdp('hideTab')
+  const end = performance.now() + 5000
+  while (!document.hidden) {
+    assert(performance.now() < end, 'The tab stayed visible')
+    await sleep(50)
+  }
+}
+export const showTab = () => cdp('showTab')
+
 // ---- Time ----
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
