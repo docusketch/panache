@@ -4,10 +4,9 @@ import { sharpener, sized, stretches } from './previews.js'
 export { prepare } from './previews.js'
 
 export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = {}) {
-  let { frames, width, height, overview, previews, scale } = scene
   const stop = new AbortController(), events = { signal: stop.signal }
   const world = document.createElement('div')
-  world.style.cssText = `width:${width}px;height:${height}px;pointer-events:none`
+  world.style.cssText = `width:${scene.width}px;height:${scene.height}px;pointer-events:none`
   view.append(world)
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
@@ -24,22 +23,22 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
   let selected, pressed
   const live = new Map()
   const sharper = sharpener((f, sizes) => {
-    if (visible(f) && !live.has(f.id) && stretches(sizes, f.width * cam.s * Math.min(devicePixelRatio, 2))) draw(cam)
+    if (visible(f) && !live.has(f.id) && stretches(sizes, f.width * cam.s * Math.min(devicePixelRatio, 2))) draw()
   })
   let hoverTimer
 
   // Sharpen what is in view first, then outward from the centre.
   function warm(centre = cam.centre()) {
     const distance = f => (f.x + f.width / 2 - centre.x) ** 2 + (f.y + f.height / 2 - centre.y) ** 2
-    const nearby = frames.filter(f => !live.has(f.id) && (f.preview || canPreviewHTML(f)))
+    const nearby = scene.frames.filter(f => !live.has(f.id) && (f.preview || canPreviewHTML(f)))
     nearby.sort((a, b) => Number(visible(b)) - Number(visible(a)) || distance(a) - distance(b))
-    sharper.upgrade(nearby, previews)
+    sharper.upgrade(nearby, scene.previews)
   }
 
-  function draw(c) {
-    const d = Math.min(devicePixelRatio, 2), k = c.s * d
-    const x = Math.round(c.x * d), y = Math.round(c.y * d)
-    const w = Math.round(c.vw * d), h = Math.round(c.vh * d)
+  function draw() {
+    const d = Math.min(devicePixelRatio, 2), k = cam.s * d
+    const x = Math.round(cam.x * d), y = Math.round(cam.y * d)
+    const w = Math.round(cam.vw * d), h = Math.round(cam.vh * d)
     clear(ctx, w, h)
     drawPreviews(x, y, k, w, h)
     if (!drawOver) return
@@ -49,7 +48,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
     if (raised) clear(overCtx, w, h)
     target.save()
     target.setTransform(k, 0, 0, k, x, y)
-    drawOver(target, c.s)
+    drawOver(target, cam.s)
     target.restore()
   }
 
@@ -60,6 +59,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
   }
 
   function drawPreviews(x, y, k, w, h) {
+    const { frames, width, height, overview, previews, scale } = scene
     if (k <= scale || (width * k <= w * 2 && height * k <= h * 2 && scale < 1)) {
       ctx.drawImage(sized(overview, width * k), x, y, width * k, height * k)
       // A transparent part of a live frame must not reveal its old preview.
@@ -101,7 +101,10 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
 
   const canPreviewHTML = f => !f.preview && !/<iframe\b/i.test(f.html)
   const detailed = f => visible(f) && canPreviewHTML(f) && (cam.s >= .75 ||
-    (cam.s >= .4 && stretches(previews.get(f), f.width * cam.s * devicePixelRatio)))
+    (cam.s >= .4 && stretches(scene.previews.get(f), f.width * cam.s * devicePixelRatio)))
+
+  // Live HTML outlasts its selection once it has changed, or while it is large enough to read.
+  const retained = entry => entry.keep || detailed(entry.frame)
 
   // Predict the reading viewport around the pinch, not the centre of the board.
   // Bound speculative DOM work even on a wall of tiny frames.
@@ -111,7 +114,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
     const right = left + cam.vw / s, bottom = top + cam.vh / s
     const distance = f => Math.max(0, f.x - focus.x, focus.x - f.x - f.width) ** 2 +
       Math.max(0, f.y - focus.y, focus.y - f.y - f.height) ** 2
-    const targets = frames.filter(f => f.x < right && f.x + f.width > left &&
+    const targets = scene.frames.filter(f => f.x < right && f.x + f.width > left &&
       f.y < bottom && f.y + f.height > top && canPreviewHTML(f))
     targets.sort((a, b) => distance(a) - distance(b))
     for (const f of targets.slice(0, 8)) if (!live.has(f.id)) insert(f)
@@ -120,19 +123,18 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
   // Reconcile the prediction at rest. Edited frames stay connected at every scale.
   function detail() {
     for (const [id, entry] of live) {
-      if (entry.keep || entry.frame === selected || detailed(entry.frame)) continue
-      removeLive(id, entry)
+      if (entry.frame !== selected && !retained(entry)) removeLive(id, entry)
     }
-    for (const f of frames) if (!live.has(f.id) && detailed(f)) insert(f)
+    for (const f of scene.frames) if (!live.has(f.id) && detailed(f)) insert(f)
     warm()
-    draw(cam)
+    draw()
   }
 
   function select(f) {
     if (selected === f) return
     const previous = selected && live.get(selected.id)
     if (previous) {
-      if (previous.keep || detailed(previous.frame)) {
+      if (retained(previous)) {
         previous.node.inert = true
         previous.node.style.zIndex = ''
       } else removeLive(selected.id, previous)
@@ -156,7 +158,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
         iframe.addEventListener('load', () => cam.frame(iframe))
       }
     }
-    draw(cam)
+    draw()
     onSelect?.(f)
   }
   const cam = camera(view, world, {
@@ -172,7 +174,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
     onMove(c) {
       clearTimeout(hoverTimer)
       sharper.pause()
-      draw(c)
+      draw()
       onMove?.(c)
     },
     onRest() {
@@ -203,7 +205,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
     pressed = null
     if (start?.pointerId !== e.pointerId || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 4) return
     const r = view.getBoundingClientRect(), p = cam.toWorld(e.clientX - r.left, e.clientY - r.top)
-    const f = frames.findLast(f => p.x >= f.x && p.x < f.x + f.width && p.y >= f.y && p.y < f.y + f.height)
+    const f = scene.frames.findLast(f => p.x >= f.x && p.x < f.x + f.width && p.y >= f.y && p.y < f.y + f.height)
     if (f) focus(f)
     else select()
   }, events)
@@ -214,13 +216,16 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
   }, events)
   const resize = new ResizeObserver(() => { cam.measure(); detail() })
   resize.observe(view)
-  const fit = () => ({ x: width / 2, y: height / 2, s: .9 * Math.min(cam.vw / width, cam.vh / height) })
+  const fit = () => {
+    const { width, height } = scene
+    return { x: width / 2, y: height / 2, s: .9 * Math.min(cam.vw / width, cam.vh / height) }
+  }
   const initial = fit()
   cam.place(initial.s, initial.x, initial.y)
   return {
     cam, focus, fit,
     // For when only what drawOver draws has changed.
-    redraw() { draw(cam) },
+    redraw() { draw() },
     update(next) {
       sharper.clear()
       const byId = new Map(next.frames.map(f => [f.id, f]))
@@ -233,9 +238,9 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
           entry.node.style.top = `${f.y}px`
         } else removeLive(id, entry)
       }
-      ;({ frames, width, height, overview, previews, scale } = next)
-      world.style.width = `${width}px`
-      world.style.height = `${height}px`
+      scene = next
+      world.style.width = `${scene.width}px`
+      world.style.height = `${scene.height}px`
       if (selected && live.has(selected.id)) selected = byId.get(selected.id)
       else if (selected) select(byId.get(selected.id))
       cam.measure()
