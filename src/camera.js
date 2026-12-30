@@ -28,6 +28,41 @@ export const direct = (el) => {
   return a
 }
 
+// Where an event is in this window, looking out of the frame whose document it came from.
+const windowPoint = (e, f) => {
+  if (!f) return [e.clientX, e.clientY]
+  const r = f.getBoundingClientRect(), k = r.width / f.offsetWidth
+  return [r.left + e.clientX * k, r.top + e.clientY * k]
+}
+
+// ---- Motion: each function takes the state it needs and returns the next ----
+
+// The share of what is left to ease in that falls in the next dt ms.
+const easeShare = (dt) => 1 - Math.exp(-dt / EASE_MS)
+// What to pan now of a pan being eased in, and what is left of it.
+const easePan = ({ x, y }, dt) => {
+  const k = Math.hypot(x, y) < 0.5 ? 1 : easeShare(dt), dx = x * k, dy = y * k
+  return { dx, dy, left: { x: x - dx, y: y - dy } }
+}
+// How far a throw travels in dt ms, and the throw after it: null once it is too slow to see.
+const coast = (thrown, dt) => {
+  const { ux, uy, speed } = thrown, slower = speed * (1 - FRICTION) ** (dt / (1000 / 60))
+  return { dx: ux * speed * dt, dy: uy * speed * dt, next: slower < GLIDE_END ? null : { ...thrown, speed: slower } }
+}
+// The camera a fraction k of the way through a glide, for a view of this size.
+const glideAt = ({ from, to }, k, vw, vh) => {
+  const e = 1 - (1 - k) ** 3, s = from.s * (to.s / from.s) ** e
+  return { x: vw / 2 - (from.x + (to.x - from.x) * e) * s, y: vh / 2 - (from.y + (to.y - from.y) * e) * s, s }
+}
+// The camera at scale s, with the same world point still at (px, py) of the view.
+const zoomedAbout = (c, s, px, py) => ({ x: px - (px - c.x) * (s / c.s), y: py - (py - c.y) * (s / c.s), s })
+
+// Input that has come in and is still to be applied. Replaced whole, never changed in place.
+// pan: px to move in the next frame. ease: px to ease in (the arrow keys). zoom: the log of the zoom left to apply
+// about a point of the view, eased or at once. thrown: the glide after a drag. tween: a glide to a target.
+const NONE = { x: 0, y: 0 }
+const STILL = { pan: NONE, ease: NONE, zoom: { left: 0, x: 0, y: 0, eased: false }, thrown: null, tween: null }
+
 // The world is drawn at translate(x, y) scale(s) from the view's top left.
 export const camera = (view, world, {
   min = 0.03, max = 3, scroll = 'enter', press = () => true,
@@ -35,7 +70,7 @@ export const camera = (view, world, {
 } = {}) => {
   const stop = new AbortController(), on = { signal: stop.signal }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const c = { x: 0, y: 0, s: 1 }
+  let c = { x: 0, y: 0, s: 1 }
   let vw = 0, vh = 0, rl = 0, rt = 0, W = 0, H = 0, dpr = 1
 
   const hadViewClass = view.classList.contains('cam-view')
@@ -190,72 +225,73 @@ export const camera = (view, world, {
 
   // ---- The frame: everything that has come in since the last one, applied once ----
 
-  // Input waits here: a pan in px, a pan to ease in (the arrow keys), the log of the zoom still to apply about a
-  // point of the view, a throw (the glide after a drag), and a tween to a target.
-  let panX = 0, panY = 0, easeX = 0, easeY = 0, zoomLeft = 0, zoomEase = false, zx = 0, zy = 0, thrown = null, tween = null
+  let motion = STILL
+  const change = (next) => { motion = { ...motion, ...next } }
+  const panBy = (dx, dy) => change({ pan: { x: motion.pan.x + dx, y: motion.pan.y + dy } })
+  const zoomBy = (amount, x, y, eased = false) => change({ zoom: { left: motion.zoom.left + amount, x, y, eased } })
   let raf = 0, last = 0, restTimer = 0, sheetTimer = 0, sharpTimer = 0
   let zooming = false, panning = false
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame) }
   const clampS = (s) => Math.min(max, Math.max(min, s))
   // The world's edge may come as far in as the window's centre.
   const clamp = () => {
-    c.x = Math.min(vw / 2, Math.max(vw / 2 - W * c.s, c.x))
-    c.y = Math.min(vh / 2, Math.max(vh / 2 - H * c.s, c.y))
+    c = {
+      x: Math.min(vw / 2, Math.max(vw / 2 - W * c.s, c.x)),
+      y: Math.min(vh / 2, Math.max(vh / 2 - H * c.s, c.y)),
+      s: c.s,
+    }
   }
   // The world sits on whole screen pixels, as a scroll position would put it, so what is drawn stays crisp.
   const snap = (v) => Math.round(v * dpr) / dpr
   const write = () => { world.style.transform = `translate(${snap(c.x)}px, ${snap(c.y)}px) scale(${c.s})` }
-  const zoomAbout = (s, px, py) => {
-    c.x = px - (px - c.x) * (s / c.s); c.y = py - (py - c.y) * (s / c.s)
-    c.s = s
-  }
   const frame = (t) => {
     raf = 0
     const dt = Math.min(50, last ? t - last : 1000 / 60)
     last = t
-    if (tween) {
-      const { from, to } = tween
-      // Prepare in the frame that also moves and draws, so nothing prepared is painted alone.
-      if (tween.t0 == null) {
-        tween.t0 = t
+    if (motion.tween) {
+      const started = motion.tween.t0 != null, tween = started ? motion.tween : { ...motion.tween, t0: t }
+      const { to, t0, ms } = tween
+      if (!started) {
+        change({ tween })
+        // Prepare in the frame that also moves and draws, so nothing prepared is painted alone.
         if (to.s > c.s) onZoomStart?.(to, vw / 2, vh / 2, to.s)
       }
-      const k = tween.ms ? Math.min(1, (t - tween.t0) / tween.ms) : 1, e = 1 - (1 - k) ** 3
-      c.s = from.s * (to.s / from.s) ** e
-      c.x = vw / 2 - (from.x + (to.x - from.x) * e) * c.s
-      c.y = vh / 2 - (from.y + (to.y - from.y) * e) * c.s
-      if (k === 1) tween = null
+      const k = ms ? Math.min(1, (t - t0) / ms) : 1
+      c = glideAt(tween, k, vw, vh)
+      if (k === 1) change({ tween: null })
     }
-    if (thrown) {
-      panX += thrown.ux * thrown.speed * dt; panY += thrown.uy * thrown.speed * dt
-      thrown.speed *= (1 - FRICTION) ** (dt / (1000 / 60))
-      if (thrown.speed < GLIDE_END) thrown = null
+    if (motion.thrown) {
+      const { dx, dy, next } = coast(motion.thrown, dt)
+      panBy(dx, dy)
+      change({ thrown: next })
     }
-    if (easeX || easeY) {
-      const k = 1 - Math.exp(-dt / EASE_MS), done = Math.hypot(easeX, easeY) < 0.5
-      const dx = done ? easeX : easeX * k, dy = done ? easeY : easeY * k
-      panX += dx; panY += dy; easeX -= dx; easeY -= dy
+    if (motion.ease.x || motion.ease.y) {
+      const { dx, dy, left } = easePan(motion.ease, dt)
+      panBy(dx, dy)
+      change({ ease: left })
     }
-    if (!panning && !zoomLeft && (panX || panY)) {
+    if (!panning && !motion.zoom.left && (motion.pan.x || motion.pan.y)) {
       panning = true
-      onPanStart?.(panX, panY)
+      onPanStart?.(motion.pan.x, motion.pan.y)
     }
-    c.x -= panX; c.y -= panY
-    panX = panY = 0
-    if (zoomLeft) {
+    c = { x: c.x - motion.pan.x, y: c.y - motion.pan.y, s: c.s }
+    change({ pan: NONE })
+    if (motion.zoom.left) {
       // Wheel, trackpad and touch share this anchor. Prepare once per inward gesture.
-      if (!zooming && zoomLeft > 0 && c.s < max) {
+      if (!zooming && motion.zoom.left > 0 && c.s < max) {
+        const { x, y } = motion.zoom
         zooming = true
-        onZoomStart?.(api.toWorld(zx, zy), zx, zy, Math.max(1, c.s))
+        onZoomStart?.(api.toWorld(x, y), x, y, Math.max(1, c.s))
       }
-      const step = zoomEase && Math.abs(zoomLeft) > 0.004 ? zoomLeft * (1 - Math.exp(-dt / EASE_MS)) : zoomLeft
+      const { zoom } = motion, { left, x, y } = zoom
+      const step = zoom.eased && Math.abs(left) > 0.004 ? left * easeShare(dt) : left
       const s = clampS(c.s * Math.exp(step))
       // At a limit, what is left of the zoom is dropped.
-      zoomLeft = s === min || s === max ? 0 : zoomLeft - step
-      zoomAbout(s, zx, zy)
+      change({ zoom: { ...zoom, left: s === min || s === max ? 0 : left - step } })
+      c = zoomedAbout(c, s, x, y)
     }
     applyMove()
-    if (tween || thrown || easeX || easeY || zoomLeft) raf = requestAnimationFrame(frame)
+    if (motion.tween || motion.thrown || motion.ease.x || motion.ease.y || motion.zoom.left) raf = requestAnimationFrame(frame)
     else last = 0
   }
   const lowerLater = () => {
@@ -293,10 +329,7 @@ export const camera = (view, world, {
     requestAnimationFrame(() => requestAnimationFrame(() => { world.style.willChange = 'transform' }))
   }
   // A pan, zoom or drag by hand begins: whatever was gliding or tweening stops where it is.
-  const gesture = () => {
-    tween = thrown = null
-    easeX = easeY = 0
-  }
+  const gesture = () => change({ ease: NONE, thrown: null, tween: null })
 
   // ---- Wheel: a two-finger pan, a mouse wheel, a pinch, ⌘-scroll ----
 
@@ -307,21 +340,15 @@ export const camera = (view, world, {
     if (e.ctrlKey || e.metaKey) {
       const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1)
       const pinch = e.ctrlKey && !e.metaKey && e.deltaMode === 0 && Math.abs(d) < 40
-      zoomLeft += -Math.max(-100, Math.min(100, d)) * (pinch ? PINCH : WHEEL)
-      zoomEase = !pinch
-      zx = e.clientX - rl; zy = e.clientY - rt
       // Only zoom needs the cursor's position in the parent document.
-      if (f) {
-        const r = f.getBoundingClientRect(), k = r.width / f.offsetWidth
-        zx = r.left + e.clientX * k - rl
-        zy = r.top + e.clientY * k - rt
-      }
+      const [x, y] = windowPoint(e, f)
+      zoomBy(-Math.max(-100, Math.min(100, d)) * (pinch ? PINCH : WHEEL), x - rl, y - rt, !pinch)
     } else {
       // A line-mode wheel (a mouse on Firefox) counts 20 px a line; Shift turns a mouse wheel sideways.
       const k = e.deltaMode === 1 ? 20 : 1
       let dx = e.deltaX * k, dy = e.deltaY * k
       if (e.shiftKey && !dx) { dx = dy; dy = 0 }
-      panX += dx; panY += dy
+      panBy(dx, dy)
     }
     kick()
   }
@@ -332,9 +359,8 @@ export const camera = (view, world, {
   view.addEventListener('gesturechange', (e) => {
     e.preventDefault()
     gesture()
-    zoomLeft += Math.log(e.scale / gs); zoomEase = false
+    zoomBy(Math.log(e.scale / gs), e.clientX - rl, e.clientY - rt)
     gs = e.scale
-    zx = e.clientX - rl; zy = e.clientY - rt
     kick()
   }, on)
 
@@ -352,8 +378,7 @@ export const camera = (view, world, {
     const drags = e.button === 1 || (e.button === 0 && (space || (!f && press(e.target))))
     // A press that is not the camera's enters what scrolls around it; any other press leaves it.
     if (mode === 'enter' && e.button === 0 && !drags) {
-      const r = f?.getBoundingClientRect(), k = f ? r.width / f.offsetWidth : 1
-      pressAt = f ? [r.left + e.clientX * k, r.top + e.clientY * k] : [e.clientX, e.clientY]
+      pressAt = windowPoint(e, f)
       enter(e.target, f)
     } else {
       pressAt = null
@@ -385,14 +410,17 @@ export const camera = (view, world, {
       const now = trail.at(-1), then = trail.find((p) => now[0] - p[0] <= 80) ?? now, dt = now[0] - then[0]
       const rested = ev?.type !== 'pointerup' || ev.timeStamp - now[0] > 60
       const vx = dt > 0 ? -(now[1] - then[1]) / dt : 0, vy = dt > 0 ? -(now[2] - then[2]) / dt : 0, speed = Math.hypot(vx, vy)
-      if (!rested && speed >= GLIDE_MIN && !reduced.matches) { thrown = { ux: vx / speed, uy: vy / speed, speed: Math.min(speed, GLIDE_MAX) }; kick() }
+      if (!rested && speed >= GLIDE_MIN && !reduced.matches) {
+        change({ thrown: { ux: vx / speed, uy: vy / speed, speed: Math.min(speed, GLIDE_MAX) } })
+        kick()
+      }
       lowerLater()
     }
     cap.addEventListener('pointermove', (m) => {
       if (m.pointerId !== e.pointerId) return
       if (!(m.buttons & held)) return endDrag()
       if (m.screenX === x && m.screenY === y) return
-      panX -= m.screenX - x; panY -= m.screenY - y
+      panBy(x - m.screenX, y - m.screenY)
       x = m.screenX; y = m.screenY
       travelled = true
       trail.push([m.timeStamp, x, y])
@@ -439,10 +467,8 @@ export const camera = (view, world, {
     const a = hand()
     f[0] = e.clientX; f[1] = e.clientY
     const b = hand()
-    panX -= b.cx - a.cx; panY -= b.cy - a.cy
-    if (a.d && b.d) {
-      zoomLeft += Math.log(b.d / a.d); zoomEase = false; zx = b.cx - rl; zy = b.cy - rt
-    }
+    panBy(a.cx - b.cx, a.cy - b.cy)
+    if (a.d && b.d) zoomBy(Math.log(b.d / a.d), b.cx - rl, b.cy - rt)
     kick()
   }, on)
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => fingers.delete(e.pointerId), on)
@@ -470,7 +496,8 @@ export const camera = (view, world, {
   addEventListener('blur', releaseSpace, on)
   const keyPan = (dx, dy) => {
     gesture()
-    if (reduced.matches) { panX += dx; panY += dy } else { easeX += dx; easeY += dy }
+    if (reduced.matches) panBy(dx, dy)
+    else change({ ease: { x: motion.ease.x + dx, y: motion.ease.y + dy } })
     kick()
   }
   view.addEventListener('keydown', (e) => {
@@ -525,21 +552,27 @@ export const camera = (view, world, {
     centre: () => api.toWorld(vw / 2, vh / 2),
     // Now, with no animation. set: the state itself. place: scale s with world point (wx, wy) at a point of the view
     // (its centre unless given). shift: by a distance on screen, for when the world's content moved under the view.
-    set: ({ x = c.x, y = c.y, s = c.s }) => { tween = thrown = null; c.x = x; c.y = y; c.s = clampS(s); applyMove() },
+    set: ({ x = c.x, y = c.y, s = c.s }) => {
+      change({ thrown: null, tween: null })
+      c = { x, y, s: clampS(s) }
+      applyMove()
+    },
     place: (s, wx, wy, px = vw / 2, py = vh / 2) => { s = clampS(s); api.set({ s, x: px - wx * s, y: py - wy * s }) },
     shift: (dx, dy) => {
       // The world moved under the view and the camera follows: what was pressed is where it was, so it is looked
       // for again there (a click that made a prototype draw a taller screen).
       const p = pressAt
-      c.x += dx; c.y += dy; applyMove()
+      c = { x: c.x + dx, y: c.y + dy, s: c.s }
+      applyMove()
       if (p) { pressAt = p; requestAnimationFrame(() => reenter()) }
     },
     // Glide to a scale and the world point to put at the view's centre: the scale on a log curve, the point in a
     // straight line, eased.
     glide: (to, ms = 320) => {
-      thrown = null
-      easeX = easeY = zoomLeft = 0
-      tween = { from: { s: c.s, ...api.centre() }, to: { ...to, s: clampS(to.s) }, ms: reduced.matches ? 0 : ms }
+      change({
+        ease: NONE, zoom: { ...motion.zoom, left: 0 }, thrown: null,
+        tween: { from: { s: c.s, ...api.centre() }, to: { ...to, s: clampS(to.s) }, ms: reduced.matches ? 0 : ms },
+      })
       kick()
     },
     // The world's size or the view's place on the page changed.
