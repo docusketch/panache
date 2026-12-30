@@ -16,12 +16,13 @@ See more in the [guide for agents](docs/using-panache.md).
 
 ## Why this exists
 
-1. Contemporary agents are great at creating tons of design variations. This is great for quickly finding a global maximum.
-2. Two-dimensional canvases are awesome for visualizing these variations and seeing the whole "landscape" of exploration.
-3. HTML prototyping is awesome. Agents are great at HTML and CSS and JavaScript. You can build control surfaces right next to the frames they're controlling to tweak and adjust designs in really powerful ways.
-4. Tools like Figma and Paper make it hard if not impossible to build custom UI.
-5. Building a performant 2D canvas in HTML can be challenging.
-6. This implementation reference helps agents start with a great foundation for new design artifacts.
+1. We're making tons of artifacts to explore and share work. I prefer my artifacts to be simple documents, source-controlled in a repo.
+2. Contemporary agents are great at creating tons of design variations. This is great for quickly finding a global maximum.
+3. Two-dimensional canvases are awesome for visualizing these variations and seeing the whole "landscape" of exploration.
+4. HTML prototyping is awesome. Agents are great at HTML and CSS and JavaScript. You can build control surfaces right next to the frames they're controlling to tweak and adjust designs in really powerful ways.
+5. Tools like Figma and Paper make it hard if not impossible to build custom UI.
+6. Building a performant 2D canvas in HTML can be challenging.
+7. This implementation reference helps agents start with a great foundation for new design artifacts.
 
 ## Benchmarks
 
