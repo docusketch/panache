@@ -26,6 +26,73 @@ Keep the files in [src](../src/) together. Save this as `index.html` beside `src
 
 Select Ivory, check its box, visit Coral, then zoom out. The check should remain visible. Return to Ivory and uncheck it.
 
+## Board reference
+
+`prepare(frames)` takes at least one frame and rejects an empty list, so show your own empty state and call `destroy()` when the last frame goes. Each frame has an `id`, `x`, `y`, `width`, `height` and `html`, and optionally `mount(node)` and `preview`. You can add your own fields.
+
+`board(view, scene, options)` takes what `prepare` resolves to, and these options:
+
+- `onSelect(frame)` runs when the selection changes, with no frame when it clears.
+- `onMove(cam)` runs on every frame of a move. Only set transforms in it.
+- `drawOver(ctx, scale)` [draws lines over frames](#draw-lines-over-frames).
+
+It returns:
+
+- `focus(frame)` selects a frame and glides to it. Pass the frame object from the scene on the board, not its ID.
+- `update(scene)` replaces every frame. A frame with the same ID, HTML and size keeps its live HTML. Any other is rebuilt, which loses text typed, focus and scrolling inside it.
+- `fit()` returns the camera position that shows the whole board. Go there with `canvas.cam.glide(canvas.fit())`.
+- `redraw()` runs `drawOver` again.
+- `cam` is the camera, with its position in `x`, `y` and `s`.
+- `destroy()` removes the board.
+
+The first click on a frame selects it, and only later clicks reach its controls. Escape deselects it but doesn't move the camera. To zoom out too, listen for Escape on the container, as the [demo](../index.html) does.
+
+## Change every frame from one control
+
+To let a control outside the board restyle the designs, build each frame's HTML from your own state, then prepare and update again. Changing a CSS variable or stylesheet on the page doesn't redraw previews. Replace the page body of the first example with this one.
+
+```html
+<main tabindex="0" aria-label="Design options" style="position:fixed;inset:0"></main>
+<label style="position:fixed;left:16px;top:16px">Accent <input type="color" value="#1463ff"></label>
+<script type="module">
+  import { board, prepare } from './src/board.js'
+
+  const accent = document.querySelector('input')
+  const likes = { Ivory: 0, Coral: 0 } // kept here, so it survives a rebuilt frame
+  const html = name => `<article style="height:100%;display:grid;place-items:center;background:#f4f3ea">
+    <button style="padding:12px 20px;border:0;color:white;background:${accent.value}">${name}: ${likes[name]}</button>
+  </article>`
+  const frames = () => Object.keys(likes).map((name, i) => ({
+    id: name, x: i * 344, y: 0, width: 320, height: 240, html: html(name),
+    mount(node) {
+      node.addEventListener('click', e => {
+        if (!e.target.closest('button')) return
+        likes[name]++
+        node.innerHTML = html(name)
+        stale = true // an update being prepared doesn't have this click yet
+      })
+    },
+  }))
+  const canvas = board(document.querySelector('main'), await prepare(frames()))
+
+  // One prepare at a time, then again if anything changed meanwhile, so an older result never lands last.
+  let stale = false, running = false
+  async function refresh() {
+    stale = true
+    if (running) return
+    running = true
+    while (stale) {
+      stale = false
+      canvas.update(await prepare(frames()))
+    }
+    running = false
+  }
+  accent.addEventListener('input', refresh)
+</script>
+```
+
+Click Ivory, then its button, and drag through the color picker. Both frames should follow the color, and Ivory should keep its count.
+
 ## Draw lines over frames
 
 Pass `drawOver(ctx, scale)` to draw arrows, connectors or marks on top of the frames. Coordinates are the same world pixels as your frames. Panache calls it on every draw, keeps it in step with the camera and shows it over previews and live HTML alike, so draw each line once and don't track zoom or selection. Clicks pass through to the frames.
@@ -67,11 +134,13 @@ Headings and labels between frames can be HTML in one layer under the canvas. Cr
 ## Bring your own HTML
 
 - Give each independently interactive design a stable ID and non-overlapping bounds in CSS pixels. Start at nonnegative coordinates. Grouping a whole row into one frame keeps every neighbor live after one edit.
+- Put everything a frame needs in its `html`: inline styles or a `<style>` inside it, its own `font` and `color`, and photos as `<img>` elements with `data:` URLs (Safari can miss a large background photo). In Safari and Firefox a preview inherits nothing from the page and can't load stylesheets, web fonts or photos by URL. Chrome can draw all of these, so a board can look right there and lose them in Safari. To see what Safari gets, run `delete CanvasRenderingContext2D.prototype.drawElementImage` before `prepare` and look at the whole board zoomed out.
+- Start every selector in a frame's `<style>` with a class only that design uses, such as `.option-a button`. A `<style>` applies to the whole page, so a bare `button` or a shared `.card` restyles the other frames too.
 - Use trusted markup only. Attach behavior in `mount(node)` and scope selectors to `node`. See the [demo](../index.html) for a working button, a keyboard-accessible frame picker and frames of different sizes.
 - Don't use `backdrop-filter` in frame HTML, or in page chrome that touches the board, such as a sticky top bar. The GPU has to blur what is behind it again on every frame of a move. Panning a flow map at 100% on an Apple M6 virtual machine took 6.1–7.3 ms of GPU work a frame with blurred buttons and a blurred top bar, and 0.4 ms without. The bar alone took 3.6–4.3 ms zoomed out. Use a solid or translucent background.
-- For embedded pages, scripts or external styles, supply a matching `preview` image URL. Use the same origin or a server that allows CORS. Only same-origin iframes can forward gestures to the camera.
+- For embedded pages, scripts, or styles and photos you can't put in the frame, supply a matching `preview` image URL. Use the same origin or a server that allows CORS. Only same-origin iframes can forward gestures to the camera.
 - Don't preload photos yourself. `prepare` waits for photos in `<img>` and `background-image` and [keeps their files](how-it-works.md#preparing-a-board) for as long as the board uses them. It doesn't do this for photos in `::before`, `::after` or CSS masks, or in frames with a `preview` or an iframe.
-- In a framework, create the board once in an empty, positioned container with a defined size. Call `canvas.update(await prepare(nextFrames))` when designs change and `canvas.destroy()` on teardown. Keep saved data outside the board if it must survive a reload.
+- In a framework, create the board once in an empty, positioned container with a defined size. Call `canvas.update(await prepare(nextFrames))` when designs change, [one at a time](#change-every-frame-from-one-control), and `canvas.destroy()` on teardown. If teardown comes while the first `prepare` is running, as in React's Strict Mode, don't create the board. Keep saved data outside the board if it must survive a reload.
 
 ## Use the camera without frames
 
