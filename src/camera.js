@@ -402,9 +402,20 @@ export const camera = (view, world, {
   // ---- The window's size ----
 
   // Everything the camera needs of the page's layout is read here, never in a frame.
+  const locate = () => {
+    const r = view.getBoundingClientRect(), { zoom } = motion
+    // A zoom still easing in stays under the pointer.
+    change({ zoom: { ...zoom, x: zoom.x + rl - r.left, y: zoom.y + rt - r.top } })
+    rl = r.left; rt = r.top
+  }
   const measure = () => {
-    const r = view.getBoundingClientRect()
-    vw = view.clientWidth; vh = view.clientHeight; rl = r.left; rt = r.top
+    locate()
+    // Scrolling the page, or any box around the view, moves it in the window. Those boxes can be inside a web
+    // component, whose scroll events never leave it. Adding a listener again does nothing.
+    for (let el = view; el; el = el.assignedSlot ?? el.parentNode ?? el.host) {
+      el.addEventListener('scroll', locate, { passive: true, signal: stop.signal })
+    }
+    vw = view.clientWidth; vh = view.clientHeight
     W = world.offsetWidth; H = world.offsetHeight
     dpr = devicePixelRatio
   }

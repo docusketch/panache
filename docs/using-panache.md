@@ -112,7 +112,7 @@ For a map or diagram, call `camera()` directly. It needs only `camera.js`, `scro
 
 Drag the background, pinch or Ctrl-scroll to zoom, then click Ship. The camera should glide to it, with the label still on the line.
 
-- Give the view and the world, its child, their own sizes. The camera limits panning to the world's size, and absolutely positioned content does not add to it. When either size changes or the view moves on the page, call `cam.measure()`, then `cam.set({})` to run `onMove` again. Window resizes are handled.
+- Give the view and the world, its child, their own sizes. The camera limits panning to the world's size, and absolutely positioned content does not add to it. When either size changes or the view moves on the page, call `cam.measure()`, then `cam.set({})` to run `onMove` again. Window resizes and page scrolling are handled.
 - Return `false` from `press(target)` for anything that needs clicks or its own scrolling. By default every left-button press drags the camera. Touch ignores `press`: one finger always pans.
 - In `onMove`, only set transforms, on elements you passed to `direct(el)` once. Layout reads and other DOM changes can make Chrome repaint the whole world, so save them for `onRest`.
 - Choose what a plain wheel does over scrollable content with the `scroll` option or `cam.scroll`: `'enter'` (default) scrolls it after a press inside, `'hover'` scrolls it once the pointer moves over it, and `'off'` always pans.

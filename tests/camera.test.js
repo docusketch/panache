@@ -597,6 +597,75 @@ test('measure follows a view that moved on the page', async () => {
   samePoint(under(t, point), held, 'under the pointer')
 })
 
+test('zoom stays under the pointer after the page or a box around the board scrolls', async () => {
+  const stage = document.getElementById('stage')
+  for (const [label, style, box] of [
+    ['the page', 'position:relative;height:3000px', document.scrollingElement],
+    ['a box', 'overflow:auto', stage],
+  ]) {
+    stage.style.cssText = style
+    try {
+      const t = await live('')
+      t.view.style.width = t.view.style.height = '2000px'
+      t.cam.measure()
+      const scroll = async (left, top) => {
+        const scrolled = new Promise(r => (box === stage ? box : document).addEventListener('scroll', r, { once: true }))
+        box.scrollTo(left, top)
+        await scrolled
+      }
+      await scroll(60, 100)
+      const point = [400, 300]
+      let held = under(t, point)
+      await wheel(...point, 0, -30, CTRL)
+      await settle(t.cam)
+      near(t.cam.s, Math.exp(0.3), 1e-6, `scale after ${label} scrolled`)
+      samePoint(under(t, point), held, `under the pointer after ${label} scrolled`)
+
+      // A mouse wheel zoom is still easing in when the view moves.
+      await wheel(...point, 0, -100, CTRL)
+      await frames(2)
+      await scroll(0, 0)
+      held = under(t, point)
+      await settle(t.cam)
+      samePoint(under(t, point), held, `under the pointer after ${label} scrolled during a zoom`)
+      t.view.style.display = 'none'
+    } finally {
+      box.scrollTo(0, 0)
+      stage.style.cssText = ''
+    }
+  }
+})
+
+test('only scrolling that moves the view makes the camera look for it, even inside a web component', async () => {
+  const stage = document.getElementById('stage'), host = document.createElement('div'), list = document.createElement('div')
+  host.attachShadow({ mode: 'open' }).innerHTML = '<div style="position:relative;height:380px;overflow:auto"><slot></slot></div>'
+  list.style.cssText = 'height:50px;overflow:auto'
+  list.innerHTML = '<div style="height:500px"></div>'
+  stage.append(host, list)
+  try {
+    const t = await live('')
+    host.append(t.view)
+    t.view.style.height = '900px'
+    t.cam.measure()
+    let reads = 0
+    t.view.getBoundingClientRect = function () { reads++; return Element.prototype.getBoundingClientRect.call(this) }
+    for (const [box, expected] of [[list, 0], [host.shadowRoot.firstChild, 1]]) {
+      const scrolled = new Promise(r => box.addEventListener('scroll', r, { once: true }))
+      box.scrollTop = 100
+      await scrolled
+      await frames(1)
+      equal(reads, expected, 'times the camera looked for its view')
+    }
+    const point = [400, 300], held = under(t, point)
+    await wheel(...point, 0, -30, CTRL)
+    await settle(t.cam)
+    samePoint(under(t, point), held, 'under the pointer')
+  } finally {
+    host.remove()
+    list.remove()
+  }
+})
+
 test('destroy during a drag ends it and removes what the camera added', async () => {
   const body = document.body.children.length
   const t = await live('')
