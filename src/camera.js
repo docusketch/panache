@@ -440,8 +440,11 @@ export const camera = (view, world, {
     centre: () => api.toWorld(vw / 2, vh / 2),
     // Now, with no animation. set: the state itself. place: scale s with world point (wx, wy) at a point of the view
     // (its centre unless given). shift: by a distance on screen, for when the world's content moved under the view.
-    set: ({ x = c.x, y = c.y, s = c.s }) => {
-      change({ thrown: null, tween: null })
+    // set and place stop all motion under way, but keep steps by hand that wait for the next frame: a page that places
+    // the camera in every frame would lose them all. set({}) changes nothing, so motion goes on.
+    set: (to) => {
+      if (Object.keys(to).length) motion = { ...STILL, pan: motion.pan, zoom: motion.zoom.eased ? STILL.zoom : motion.zoom }
+      const { x = c.x, y = c.y, s = c.s } = to
       c = { x, y, s: clampS(s) }
       applyMove()
     },

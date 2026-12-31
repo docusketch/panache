@@ -109,6 +109,57 @@ test('a glide takes its time and slows into its target', async () => {
   near(t.cam.x, -1000, 0.5, 'x at the end of the glide')
 })
 
+test('place stops motion already under way', async () => {
+  const t = await live('')
+  for (const [label, start] of [
+    ['an arrow-key pan', async () => { t.view.focus(); await press('ArrowRight') }],
+    ['a mouse wheel zoom', () => wheel(400, 300, 0, -100, CTRL)],
+    ['a glide', () => t.cam.glide({ x: 2000, y: 1500, s: 2 })],
+  ]) {
+    await start()
+    await frames(2)
+    assert(t.cam.moving, `${label} was over before place`)
+    t.cam.place(1, 1000, 700)
+    await rested(t.cam)
+    samePoint(t.cam.centre(), { x: 1000, y: 700 }, `after place during ${label}`)
+    equal(t.cam.s, 1, `scale after place during ${label}`)
+  }
+})
+
+test('placing the camera loses no step of a drag or pinch', async () => {
+  const t = await live('')
+  t.cam.place(1, 1000, 700)
+  await move(300, 200)
+  await mouseDown(300, 200)
+  await move(330, 240, 'left')
+  t.cam.place(1, 1500, 900) // before the frame that would draw the step
+  await frames(1)
+  samePoint(t.cam.centre(), { x: 1470, y: 860 }, 'after place during a drag')
+  await sleep(100)
+  await mouseUp(330, 240)
+
+  await touch('touchStart', [200, 200], [300, 200])
+  await touch('touchMove', [150, 200], [350, 200])
+  t.cam.set({ x: t.cam.x })
+  await touch('touchMove', [125, 200], [375, 200])
+  await touch('touchEnd')
+  await settle(t.cam)
+  near(t.cam.s, 2.5, 1e-6, 'scale after set during a pinch')
+})
+
+test('set with nothing to set lets motion go on', async () => {
+  const t = await live('')
+  t.cam.glide({ x: 1280, y: 700, s: 1.5 })
+  await frames(5)
+  t.cam.measure()
+  t.cam.set({})
+  await settle(t.cam)
+  samePoint(t.cam.centre(), { x: 1280, y: 700 }, 'after the glide')
+  const { moves } = t
+  t.cam.set({})
+  equal(t.moves, moves + 1, 'onMove calls')
+})
+
 test('the edge of the world stops at the centre of the view', async () => {
   const t = await live('')
   t.cam.set({ x: 9999, y: 9999 })
