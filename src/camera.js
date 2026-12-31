@@ -322,7 +322,11 @@ export const camera = (view, world, {
   view.addEventListener('pointerdown', (e) => down(e), on)
   addEventListener('pointerup', content.released, on)
   // A press anywhere else on the page leaves what was entered.
-  addEventListener('pointerdown', (e) => { if (!view.contains(e.target)) content.forget() }, { capture: true, signal: stop.signal })
+  addEventListener('pointerdown', (e) => {
+    if (view.contains(e.target)) return
+    content.forget()
+    redrawn.disconnect()
+  }, { capture: true, signal: stop.signal })
   // The click a drag ends with goes to nobody.
   addEventListener('click', (e) => {
     if (!e.isTrusted || performance.now() - draggedAt > 300) return
@@ -431,6 +435,18 @@ export const camera = (view, world, {
     const dx = need(r.left - rl, r.right - rl, vw), dy = need(r.top - rt, r.bottom - rt, vh)
     if (dx || dy) keyPan(dx, dy)
   }, on)
+  // Content that redraws itself can remove the control in use. The browser then gives the keyboard to the page's body,
+  // where Escape, Space and the arrow keys no longer reach the view, so the view takes it. Watch only while it can happen.
+  let inUse = null
+  const redrawn = new MutationObserver(() => {
+    if (inUse.isConnected) return
+    redrawn.disconnect()
+    if (document.activeElement === document.body) view.focus({ preventScroll: true })
+  })
+  world.addEventListener('focusin', (e) => {
+    inUse = e.target
+    redrawn.observe(world, { childList: true, subtree: true })
+  }, on)
   // A resized window keeps the same point of the world at its centre. Motion under way goes on from there.
   addEventListener('resize', () => {
     const { x, y } = api.centre()
@@ -490,6 +506,7 @@ export const camera = (view, world, {
     },
     destroy: () => {
       stop.abort()
+      redrawn.disconnect()
       endDrag?.()
       cancelAnimationFrame(raf)
       for (const t of [restTimer, sheetTimer, sharpTimer]) clearTimeout(t)

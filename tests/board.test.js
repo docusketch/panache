@@ -413,6 +413,53 @@ test('update rebuilds a changed design and drops a removed one', async () => {
   equal(a.selected, undefined, 'selection after its frame was removed')
 })
 
+test('a frame that redraws the control in use leaves the keyboard with the board', async () => {
+  const html = '<button style="width:100%;height:60px">Redraw</button>'
+  const make = html => [{ id: 'form', x: 0, y: 0, width: 200, height: 150, html }, solid('blue', 240, 0, 'blue')]
+  const a = await mount(make(html))
+  const field = document.createElement('input')
+  a.view.after(field)
+  try {
+    const enter = async () => {
+      a.board.focus(a.frames[0])
+      await rested(a.cam)
+      const button = a.view.querySelector('button')
+      await click(...centre(button))
+      equal(document.activeElement, button, 'focus after a click on the button')
+      return button
+    }
+    const inPlace = button => { button.parentElement.innerHTML = html }
+    let version = 0
+    const byUpdate = async () => {
+      a.frames = make(`${html}<p>${++version}</p>`)
+      a.board.update(await prepare(a.frames))
+      await rested(a.cam)
+    }
+    for (const [label, redraw] of [['in place', inPlace], ['by update', byUpdate]]) {
+      const button = await enter()
+      await redraw(button)
+      await frames(1)
+      assert(!button.isConnected, `the button was not redrawn ${label}`)
+      equal(a.selected?.id, 'form', `selection after a redraw ${label}`)
+      await press('Escape')
+      equal(a.selected, undefined, `selection after a redraw ${label} and Escape`)
+    }
+
+    // Focus that has gone elsewhere, to a field or to nothing, is not the board's to take.
+    for (const [label, leave, holder] of [
+      ['a field outside', () => field.focus(), field],
+      ['a press on the page', () => click(1000, 700), document.body],
+    ]) {
+      const button = await enter()
+      await leave()
+      equal(document.activeElement, holder, `focus after ${label}`)
+      inPlace(button)
+      await frames(1)
+      equal(document.activeElement, holder, `focus after ${label} and a redraw`)
+    }
+  } finally { field.remove() }
+})
+
 test('a frame with an iframe stays loaded after a visit and passes gestures to the board', async () => {
   const preview = document.createElement('canvas').toDataURL()
   const a = await mount([
