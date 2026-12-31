@@ -82,7 +82,8 @@
   import { phones } from './phones.js'
 
   // ?lines compares ways to draw lines over frames instead of ways to draw the frames.
-  // ?autorun=1 runs on load. ?order=canvas,live,virtual fixes the order instead of shuffling it.
+  // ?autorun=1 runs on load. ?order=canvas,live,virtual fixes the order instead of shuffling it, and ?order=canvas
+  // runs one mode alone. compare.mjs uses both to compare two versions of src/.
   // After body[data-done] appears, read window.panacheBench.runs.
   const params = new URLSearchParams(location.search)
   const view = document.querySelector('main')
@@ -377,6 +378,7 @@
       mutations.disconnect()
       sizes.disconnect()
     }
+    performance.measure(`bench:${mode}`, { start: t0, end: last }) // marks the tour in a trace
     const end = steps.at(-1).to, centre = cam.centre()
     const drift = Math.max(Math.abs(centre.x - end.x) * cam.s, Math.abs(centre.y - end.y) * cam.s, Math.abs(Math.log(cam.s / end.s)) * 1000)
     if (mode === 'filter' && view.querySelector('canvas').getContext('2d').imageSmoothingQuality !== 'medium') throw Error('The smoothing quality was reset, so the run was discarded.')
@@ -433,7 +435,7 @@
   const runs = []
   function shuffle() {
     const fixed = (params.get('order') ?? '').split(',').filter(m => Object.hasOwn(modes, m))
-    if (fixed.length === Object.keys(modes).length && new Set(fixed).size === fixed.length) return fixed
+    if (fixed.length && new Set(fixed).size === fixed.length) return fixed
     const order = Object.keys(modes)
     for (let i = order.length - 1; i > 0; i--) {
       const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
@@ -508,7 +510,7 @@
     ['Fewest mounted frames', p => p.minMounted, null, v => v.toLocaleString()],
     ['Live HTML mounts during the tour', p => p.mounts, null, (v, p) => `${v} (${p.maxLive} at once)`],
   ]
-  const columns = run => Object.keys(modes).map(m => run.passes.find(p => p.mode === m))
+  const columns = run => Object.keys(modes).map(m => run.passes.find(p => p.mode === m)).filter(Boolean)
 
   function cells(run) {
     const cols = columns(run)
@@ -528,7 +530,7 @@
     const { vw, vh, dpr } = result.passes[0].size
     $('valid').textContent = issues.length ? '' : `Every mode followed the route${lines ? '' : ' and Canvas 2D drew with Canvas 2D'}, at ${hz(result.frame)} Hz.`
     $('lead').textContent = `${BOARD} · ${vw} × ${vh} at ${dpr}× · ${hz(result.frame)} Hz · order: ${result.order.map(m => modes[m]).join(', ')}`
-    $('table').innerHTML = `<table><thead><tr><th>Metric</th>${Object.entries(modes).map(([k, v]) => `<th class="${k}">${v}</th>`).join('')}</tr></thead><tbody>
+    $('table').innerHTML = `<table><thead><tr><th>Metric</th>${columns(result).map(p => `<th class="${p.mode}">${modes[p.mode]}</th>`).join('')}</tr></thead><tbody>
       ${cells(result).map(r => `<tr><td>${r.label}</td>${r.shown.map((v, i) => `<td>${r.bold[i] ? `<b>${v}</b>` : v}</td>`).join('')}</tr>`).join('')}</tbody></table>`
     const span = result.passes[0].steps.at(-1).end
     $('charts').innerHTML = `<p class="note">Gap between frames over the tour, capped at 100 ms. Shaded: holding still. Lines: one display frame (${result.frame.toFixed(1)} ms) and 50 ms.</p>` +
@@ -554,7 +556,7 @@
       lines.push('', `Run ${n + 1} · ${r.date.slice(0, 10)} · ${vw} × ${vh} @ ${dpr}× · ${hz(r.frame)} Hz · GPU: ${r.gpu} · order: ${r.order.map(m => modes[m]).join(', ')}`)
       const issues = problems(r)
       if (issues.length) lines.push(`Problems: ${issues.join(' ')}`)
-      lines.push('', `| Metric | ${Object.values(modes).join(' | ')} |`, `| --- |${' ---: |'.repeat(Object.keys(modes).length)}`,
+      lines.push('', `| Metric | ${columns(r).map(p => modes[p.mode]).join(' | ')} |`, `| --- |${' ---: |'.repeat(r.passes.length)}`,
         ...cells(r).map(c => `| ${c.label} | ${c.shown.map((v, i) => c.bold[i] ? `**${v}**` : v).join(' | ')} |`))
     }
     return lines.join('\n')
@@ -588,7 +590,7 @@
     }
   }
 
-  window.panacheBench = { runs, run, markdown }
+  window.panacheBench = { runs, run, markdown, get canvas() { return current } }
 
   // Render every preview once before the first mode, so font, image and code caches are warm for all three.
   // The display interval measured here, at rest, is the reference for the whole run.

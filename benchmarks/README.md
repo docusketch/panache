@@ -41,6 +41,27 @@ All four modes draw the same lines, halos included. The guide suggests skipping 
 
 One earlier run on a Mac with an Apple GPU, at 2,506 × 1,439 CSS pixels, 2× and 70 Hz, kept every frame on time in all four modes. `drawOver` cost no frames there. Don't use that run to judge the SVG: it was drawn under live phones and clipped at the board's left edge, which has since been fixed. Timings also come from animation frame callbacks, which can stay on time while the GPU presents late, so comparing the four on a fast GPU takes a performance trace.
 
+## Compare two versions of Panache
+
+`compare.mjs` runs the same tours on another checkout's `src/` and on this one's, taking turns, with a new Chrome for every run. It needs a machine with a GPU, Node 22 or later and Chrome. From an Amp orb, use a Mac satellite:
+
+1. Check out the old version where the Mac can mirror it: `git worktree add --detach ../repos/before origin/main`.
+2. Start the Mac with `mac_sidecar`, `sync_paths: [".", "../repos/before"]`.
+3. In `mac_shell`, run `node benchmarks/compare.mjs ../repos/before`. Four runs of each version on every tour take about 16 minutes, so send the output to a file and check on it. Run nothing else on the Mac meanwhile.
+4. Remove the old version: `git worktree remove ../repos/before`.
+
+There are three tours. Pick some with `--tours board,input`.
+
+- `board` is the 762-design tour with Canvas 2D alone.
+- `lines` is the flow map with no lines and with `drawOver`.
+- `input` uses the browser's own mouse, keyboard and wheel input for the motion those two leave out: flicks that glide, held arrow keys, mouse wheel zooms, clicks that fly to a phone, and the wheel over content that scrolls. It fails if any of them doesn't move what it should.
+
+Read the cost per frame first: time on the main thread, in scripts, in style, layout and paint, and in the GPU process, from a Chrome trace. Frame rates hide extra work until it no longer fits in a display frame. Call a version slower only when its range lies outside the other's, and run `node benchmarks/compare.mjs .` to see how far apart two runs of the same code land.
+
+On a Mac satellite, three runs are enough to see 0.25 ms of extra script per frame on every tour that moves the board. Arrow keys need more: any run of either version can land about a third higher in everything, GPU included, so use `--tours input --runs 20` before blaming the code. The satellite draws at 60 Hz and has a virtual GPU, so compare its numbers only with each other.
+
+`compare.mjs` drives Chrome only. Safari draws previews through SVG, which Chrome never does, so after changing previews also open `/benchmarks/?autorun=1&order=canvas` in Safari on both versions with `safaridriver`. Check that both boards are the same size. If Safari stops opening, start a new satellite.
+
 ## What the benchmarks can't catch
 
 No design or page chrome here uses `backdrop-filter`, so neither benchmark shows what blur costs. Blur adds GPU work to every frame of a move, and a frame callback can stay on time while that work grows. See [bringing your own HTML](../docs/using-panache.md#bring-your-own-html) for measurements. To check a board for it, record a performance trace and compare GPU time with the blur on and off.
