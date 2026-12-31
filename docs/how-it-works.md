@@ -4,7 +4,7 @@ Serve the repository [over HTTP](using-panache.md#start-with-two-frames) and ope
 
 ## Preparing a board
 
-`board(view, await prepare(frames), options)` returns the board controls used below. The optional third argument accepts `onSelect(frame)` to follow selection changes (no frame when deselected), `onMove(cam)` to follow the camera and `drawOver(ctx, scale)` to [draw lines over frames](using-panache.md#draw-lines-over-frames). Panache always draws with Canvas 2D: it ignores the older `renderer` option and calls `onRenderer('2d')` once for code that checks.
+`board(view, await prepare(frames), options)` returns the board controls used below, listed with the options in the [board reference](using-panache.md#board-reference). Panache always draws with Canvas 2D: it ignores the older `renderer` option and calls `onRenderer('2d')` once for code that checks.
 
 `prepare(frames)` groups matching dimensions and markup (or preview URL). It renders one initial preview per design with up to four jobs in flight. Distinct designs share a target of 24 million pixels, capped at 2× density and 2,048 pixels per side. The overview fits inside 3,072 × 3,072 pixels.
 
@@ -36,6 +36,6 @@ After 200 ms of stillness, Panache fills in visible HTML at 75% zoom or closer, 
 
 `canvas.cam.glide(canvas.fit())` returns to the whole board. Wheel routing on live content defaults to click-to-enter. Set `canvas.cam.scroll` to `'hover'` for hover routing or `'off'` for board-only panning. These settings don't activate previews.
 
-Previews use HTML-in-Canvas where available and SVG for self-contained markup elsewhere. See [bringing your own HTML](using-panache.md#bring-your-own-html) for embedded pages and custom previews.
+Previews use HTML-in-Canvas where available. Elsewhere, including Safari and Firefox, they go through an SVG image, which sees only the frame's own markup. See [bringing your own HTML](using-panache.md#bring-your-own-html) for embedded pages and custom previews.
 
 The overview is visual. Provide keyboard navigation with `canvas.focus(frame)` as in the demo, and keep essential content accessible outside the canvas.

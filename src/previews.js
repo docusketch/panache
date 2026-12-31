@@ -36,12 +36,14 @@ async function raster(f, density, photos, signal) {
   bitmap.height = h
   const ctx = bitmap.getContext('2d')
   const node = document.createElement('div')
+  // The size of the frame, as in the live one, so that height:100% in the design means the same in its preview.
+  node.style.cssText = `overflow:auto;width:${width}px;height:${height}px`
   if (!preview) node.innerHTML = html
   // Chrome 159 can crash when a drawable canvas hosts a nested document.
   // Keep the preview inert; load the embedded page only in the live frame.
   if (!preview && ctx.drawElementImage && bitmap.requestPaint && !node.querySelector('iframe')) {
     node.setAttribute('drawable', '')
-    node.style.cssText = `position:absolute;overflow:auto;width:${width}px;height:${height}px`
+    node.style.position = 'absolute'
     bitmap.content = 'drawable'
     bitmap.inert = true
     bitmap.style.cssText = `position:fixed;top:0;left:0;opacity:0;pointer-events:none;width:${width}px;height:${height}px`
@@ -91,8 +93,12 @@ async function raster(f, density, photos, signal) {
   image.crossOrigin = 'anonymous'
   if (preview) image.src = preview
   else {
+    // Otherwise Safari can still be decoding a large photo when the preview is drawn, and leaves it out.
+    for (const img of node.querySelectorAll('img')) img.decoding = 'sync'
+    // Drawn at the frame's own size and enlarged by drawImage below, which stays sharp. Safari ignores a viewBox's scale
+    // for anything inside that is positioned or scrolls.
     const body = new XMLSerializer().serializeToString(node)
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${bitmap.width}" height="${bitmap.height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><foreignObject width="100%" height="100%">${body}</foreignObject></svg>`
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${body}</foreignObject></svg>`
     image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   }
   await image.decode()

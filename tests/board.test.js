@@ -606,6 +606,17 @@ test('previews prepared in a hidden tab keep the page styles', async () => {
   } finally { style.remove() }
 })
 
+test('without HTML-in-Canvas a preview still fills its frame', async () => {
+  // Safari and Firefox draw previews through SVG.
+  const { prototype } = CanvasRenderingContext2D, native = Object.getOwnPropertyDescriptor(prototype, 'drawElementImage')
+  delete prototype.drawElementImage
+  try {
+    const a = await mount([solid('fill', 0, 0, 'blue', [2000, 1500])])
+    colour(pixel(a, ...toScreen(a, 1000, 20)), BLUE, 'top of the preview')
+    colour(pixel(a, ...toScreen(a, 1000, 1480)), BLUE, 'bottom of the preview')
+  } finally { if (native) Object.defineProperty(prototype, 'drawElementImage', native) }
+})
+
 // ---- Photos ----
 
 const canDrawHTML = CanvasRenderingContext2D.prototype.drawElementImage && HTMLCanvasElement.prototype.requestPaint
