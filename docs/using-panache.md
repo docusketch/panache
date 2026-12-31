@@ -30,19 +30,21 @@ Select Ivory, check its box, visit Coral, then zoom out. The check should remain
 
 `prepare(frames)` takes at least one frame and rejects an empty list, so show your own empty state and call `destroy()` when the last frame goes. Each frame has an `id`, `x`, `y`, `width`, `height` and `html`, and optionally `mount(node)` and `preview`. You can add your own fields.
 
+`mount(node)` runs when a frame is selected, once for each copy of its live HTML. It runs again on a new `node` after `update` rebuilds the frame, or after the board has released a frame nobody changed.
+
 `board(view, scene, options)` takes what `prepare` resolves to, and these options:
 
 - `onSelect(frame)` runs when the selection changes, with no frame when it clears.
-- `onMove(cam)` runs on every frame of a move. Only set transforms in it.
+- `onMove(cam)` runs on every frame of a move, and once before `board` returns, so what you place in it starts in the right spot. Only set transforms in it.
 - `drawOver(ctx, scale)` [draws lines over frames](#draw-lines-over-frames).
 
 It returns:
 
-- `focus(frame)` selects a frame and glides to it. Pass the frame object from the scene on the board, not its ID.
+- `focus(frame)` selects a frame and glides to it. Pass the object you last gave `prepare` for it, not its ID.
 - `update(scene)` replaces every frame. A frame with the same ID, HTML and size keeps its live HTML. Any other is rebuilt, which loses text typed, focus and scrolling inside it.
 - `fit()` returns the camera position that shows the whole board. Go there with `canvas.cam.glide(canvas.fit())`.
 - `redraw()` runs `drawOver` again.
-- `cam` is the camera, with its position in `x`, `y` and `s`.
+- `cam` is the camera, with its position in `x`, `y` and `s`. The wheel pans the board until you press inside content that scrolls. Set `canvas.cam.scroll = 'hover'` to scroll content in the selected frame once the pointer moves over it.
 - `destroy()` removes the board.
 
 The first click on a frame selects it, and only later clicks reach its controls. Escape deselects it but doesn't move the camera. To zoom out too, listen for Escape on the container, as the [demo](../index.html) does.
