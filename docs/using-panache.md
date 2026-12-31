@@ -133,13 +133,44 @@ Avoid two shortcuts that look right. Each dropped most frames at some zoom level
 
 Headings and labels between frames can be HTML in one layer under the canvas. Create the layer before the board, pass it to `direct(el)` from `camera.js` once, move it in `onMove(cam)` with `translate(${cam.x}px, ${cam.y}px) scale(${cam.s})` from a `0 0` transform origin, and `prepend` it to the container after `board()` returns. On a board of 19 phones that layer had no measurable cost at 60 Hz. At 120 Hz in a large window, Chrome on a Mac [can drop frames](../benchmarks/README.md#test-a-large-window-at-120-hz) while you pinch a board with one.
 
+## Draw glass in frames
+
+Write glass as ordinary CSS on the control itself: a translucent background, one `backdrop-filter` and a thin edge. There is nothing to configure. In Chrome and Edge, Panache draws a frame that uses `backdrop-filter` or an SVG filter into a canvas, so the effect is worked out when the frame changes and not again on every frame of a pan. A frame with an iframe stays plain HTML. If a design will embed a page later, give it a `preview` image, so that it's plain HTML from the start: switching while someone types clears their undo history.
+
+Replace the [first script](#start-with-two-frames) with this one. The bar blurs the stripes behind it, and stays blurred while you pan and zoom.
+
+```html
+<script type="module">
+  import { board, prepare } from './src/board.js'
+
+  // Elsewhere, previews can leave the blur out, so text would show through sharp. Those browsers get a nearly solid bar.
+  const drawsGlass = 'drawElementImage' in CanvasRenderingContext2D.prototype
+  const frames = ['Ivory', 'Coral'].map((name, i) => ({
+    id: name, x: i * 344, y: 0, width: 320, height: 240,
+    html: `<style>
+      .glass-demo { position:relative; height:100%; background:repeating-linear-gradient(45deg, #ff957d 0 20px, #f4f3ea 20px 40px) }
+      .glass-demo .bar { position:absolute; inset:auto 16px 16px; padding:16px; border-radius:24px; font:600 16px system-ui; color:#191b1e;
+        background:rgb(255 255 255 / .6); backdrop-filter:blur(12px) saturate(1.6); box-shadow:0 0 0 .5px rgb(0 0 0 / .1), 0 4px 14px rgb(0 0 0 / .1) }
+      .glass-demo .bar.solid { background:rgb(255 255 255 / .97); backdrop-filter:none }
+    </style>
+    <article class="glass-demo"><div class="bar ${drawsGlass ? '' : 'solid'}">${name}</div></article>`,
+  }))
+  board(document.querySelector('main'), await prepare(frames))
+</script>
+```
+
+- Put the blur in the frame's styles from the start. Panache looks for it once, in `prepare`, so glass added later by a script or a class is blurred the slow way.
+- Avoid constant motion inside a glass frame, such as a video or a looping animation. Any change repaints the whole frame, blur included.
+- In `mount(node)`, work within `node`. In a glass frame it sits inside the canvas, so don't rely on what its parents are.
+- For glass that bends what is under it, [as Aave does](https://aave.com/design/building-glass-for-the-web), put `filter: url(#lens)` with an `feDisplacementMap` on the content and draw the controls over it. Panache keeps these frames in a canvas too. Use it only where `drawsGlass` above is true: Safari 27 hid the controls and shifted the content. Give each filter its own ID across the board and its map as a `data:` URL. [benchmarks/glass.js](../benchmarks/glass.js) builds one. To see what it costs on your machine, run the [glass benchmark](../benchmarks/README.md#compare-ways-to-draw-glass).
+
 ## Bring your own HTML
 
 - Give each independently interactive design a stable ID and non-overlapping bounds in CSS pixels. Start at nonnegative coordinates. Grouping a whole row into one frame keeps every neighbor live after one edit.
 - Put everything a frame needs in its `html`: inline styles or a `<style>` inside it, its own `font` and `color`, and photos as `<img>` elements with `data:` URLs (Safari can miss a large background photo). In Safari and Firefox a preview inherits nothing from the page and can't load stylesheets, web fonts or photos by URL. Chrome can draw all of these, so a board can look right there and lose them in Safari. To see what Safari gets, run `delete CanvasRenderingContext2D.prototype.drawElementImage` before `prepare` and look at the whole board zoomed out.
 - Start every selector in a frame's `<style>` with a class only that design uses, such as `.option-a button`. A `<style>` applies to the whole page, so a bare `button` or a shared `.card` restyles the other frames too.
 - Use trusted markup only. Attach behavior in `mount(node)` and scope selectors to `node`. See the [demo](../index.html) for a working button, a keyboard-accessible frame picker and frames of different sizes.
-- Don't use `backdrop-filter` in frame HTML, or in page chrome that touches the board, such as a sticky top bar. The GPU has to blur what is behind it again on every frame of a move. Panning a flow map at 100% on an Apple M6 virtual machine took 6.1–7.3 ms of GPU work a frame with blurred buttons and a blurred top bar, and 0.4 ms without. The bar alone took 3.6–4.3 ms zoomed out. Use a solid or translucent background.
+- Don't use `backdrop-filter` in page chrome that touches the board, such as a sticky top bar. The GPU has to blur what is behind it again on every frame of a move. On a flow map on an Apple M6 virtual machine, a blurred top bar took 3.6–4.3 ms of GPU work a frame zoomed out. Use a solid or translucent background.
 - For embedded pages, scripts, or styles and photos you can't put in the frame, supply a matching `preview` image URL. Use the same origin or a server that allows CORS. Only same-origin iframes can forward gestures to the camera.
 - Don't preload photos yourself. `prepare` waits for photos in `<img>` and `background-image` and [keeps their files](how-it-works.md#preparing-a-board) for as long as the board uses them. It doesn't do this for photos in `::before`, `::after` or CSS masks, or in frames with a `preview` or an iframe.
 - In a framework, create the board once in an empty, positioned container with a defined size. Call `canvas.update(await prepare(nextFrames))` when designs change, [one at a time](#change-every-frame-from-one-control), and `canvas.destroy()` on teardown. If teardown comes while the first `prepare` is running, as in React's Strict Mode, don't create the board. Keep saved data outside the board if it must survive a reload.

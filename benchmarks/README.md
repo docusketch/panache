@@ -41,6 +41,31 @@ All four modes draw the same lines, halos included. The guide suggests skipping 
 
 One earlier run on a Mac with an Apple GPU, at 2,506 × 1,439 CSS pixels, 2× and 70 Hz, kept every frame on time in all four modes. `drawOver` cost no frames there. Don't use that run to judge the SVG: it was drawn under live phones and clipped at the board's left edge, which has since been fixed. Timings also come from animation frame callbacks, which can stay on time while the GPU presents late, so comparing the four on a fast GPU takes a performance trace.
 
+## Compare ways to draw glass
+
+Choose **Glass**, or open `/benchmarks/?glass=12`, to see what glass costs on your machine. It plays a 14-second tour close up over 40 phones with 12 glass controls each, in five ways:
+
+- **No glass** is the floor: the same controls, nearly solid.
+- **Frosted, Panache** and **Lens, Panache** use blur and an SVG lens, and Panache keeps each live phone in a canvas.
+- **Frosted, browser** and **Lens, browser** leave the same phones as plain HTML, so the browser can work the effect out again in every frame.
+
+Compare each column with **No glass** from the same run. If they all stay at 100%, choose more glass per phone and run it again: the page times animation frame callbacks, so it sees a slow GPU only once that holds up the next frame. More controls make blur cost more. The lens is one filter for each phone, so its cost hardly changes. Run it on a 120 Hz display if you can. For GPU time per frame, use `compare.mjs --tours glass`. The tour never clicks into a phone. To test panning with one selected and scrolling inside it, use `frames.mjs --select`.
+
+One run on an Apple M4 Pro in Dia, which is built on Chrome 159, December 31, 2026, at 2,506 × 1,439 CSS pixels, 2× and 70 Hz, with 12 controls on each phone and up to 24 phones live at once:
+
+| Metric | No glass | Frosted, Panache | Frosted, browser | Lens, Panache | Lens, browser |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Average FPS ↑ | 70.0 | 70.0 | 36.0 | 70.0 | 16.8 |
+| On time, panning close up ↑ | 100.0% | 100.0% | 19.7% | 100.0% | 6.0% |
+| On time, pinching ↑ | 100.0% | 100.0% | 31.7% | 100.0% | 9.5% |
+| On time, whole board right after zooming out ↑ | 100.0% | 100.0% | 0.0% | 100.0% | 0.0% |
+| Missed display frames ↓ | 0 / 752 | 0 / 754 | 365 / 752 | 0 / 753 | 583 / 767 |
+| Longest pause (ms) ↓ | 15.4 | 15.4 | 43.9 | 15.4 | 114.3 |
+
+Kept in a canvas, both kinds of glass matched no glass. The browser columns still miss frames on the whole board because the phones from close up stay live until the camera rests. The display ran at 70 Hz, so this doesn't show how much room is left at 120 Hz.
+
+Safari can't keep glass in a canvas, so its Panache and browser columns run the same code and differ only by chance. One run of Safari 27.0.1 on a Mac at 2,468 × 1,476, 2× and 71 Hz kept 98.7–99.7% of frames on time with frosted glass and 98.2% with none. Don't use Safari's lens columns: Safari 27.3 on a virtual Mac hid the lens controls and shifted the content. Its previews also leave out the frosted blur, though live phones show it.
+
 ## Compare two versions of Panache
 
 `compare.mjs` runs the same tours on another checkout's `src/` and on this one's, taking turns, with a new Chrome for every run. It needs a machine with a GPU, Node 22 or later and Chrome. From an Amp orb, use a Mac satellite:
@@ -50,11 +75,12 @@ One earlier run on a Mac with an Apple GPU, at 2,506 × 1,439 CSS pixels, 2× an
 3. In `mac_shell`, run `node benchmarks/compare.mjs ../repos/before`. Four runs of each version on every tour take about 16 minutes, so send the output to a file and check on it. Run nothing else on the Mac meanwhile.
 4. Remove the old version: `git worktree remove ../repos/before`.
 
-There are three tours. Pick some with `--tours board,input`.
+There are four tours. The first three run unless you pick some with `--tours board,input`.
 
 - `board` is the 762-design tour with Canvas 2D alone.
 - `lines` is the flow map with no lines and with `drawOver`.
 - `input` uses the browser's own mouse, keyboard and wheel input for the motion those two leave out: flicks that glide, held arrow keys, mouse wheel zooms, clicks that fly to a phone, and the wheel over content that scrolls. It fails if any of them doesn't move what it should.
+- `glass` is the glass tour in all five ways.
 
 Read the cost per frame first: time on the main thread, in scripts, in style, layout and paint, and in the GPU process, from a Chrome trace. Frame rates hide extra work until it no longer fits in a display frame. Call a version slower only when its range lies outside the other's, and run `node benchmarks/compare.mjs .` to see how far apart two runs of the same code land.
 
@@ -78,7 +104,7 @@ It pans near the same frames, pinches, flicks across the board and pans the whol
 - It counts every frame the window shows. It stops if a pan or pinch doesn't end where it was sent, and warns if a CSS animation is running, because those frames would hide the board's missed ones.
 - It turns off `ThrottleMainFrameTo60Hz`, a Chrome experiment that holds pages to 60 updates a second. A browser with that experiment on will show fewer frames than this.
 
-No design or page chrome here uses `backdrop-filter`, so to see what [blur](../docs/using-panache.md#bring-your-own-html) costs, run `frames.mjs` on your own board with it on and off.
+To see what glass costs on the display and not only in callbacks, run `frames.mjs` on your own board with it on and off.
 
 ### Test a large window at 120 Hz
 

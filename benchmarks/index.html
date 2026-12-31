@@ -58,7 +58,10 @@
   <strong><a href="../"><img src="../docs/wordmark.svg" alt="Panache"></a></strong>
   <span id="step" role="status">Preparing…</span>
   <label><span hidden>View</span><select id="mode" aria-label="View the board as" disabled></select></label>
-  <a id="other" href="?lines">Lines over frames</a>
+  <label id="amount" hidden>Glass per phone <select aria-label="Glass controls on each phone"><option>4<option>12<option>40</select></label>
+  <a href="?" data-page="frames">HTML and Panache</a>
+  <a href="?lines" data-page="lines">Lines</a>
+  <a href="?glass" data-page="glass">Glass</a>
   <button id="fit" disabled>Fit all</button>
   <button id="run" disabled>Run benchmark</button>
 </nav>
@@ -78,10 +81,12 @@
   import { board, prepare } from '../src/board.js'
   import { camera } from '../src/camera.js'
   import { distinct, mount } from './designs.js'
+  import { glassPhones } from './glass.js'
   import { flow, layer, painter } from './lines.js'
   import { phones } from './phones.js'
 
-  // ?lines compares ways to draw lines over frames instead of ways to draw the frames.
+  // ?lines compares ways to draw lines over frames instead of ways to draw the frames. ?glass=12 compares glass
+  // controls, 12 on each phone: kept in a canvas by Panache, or worked out again by the browser in every frame.
   // ?autorun=1 runs on load. ?order=canvas,live,virtual fixes the order instead of shuffling it, and ?order=canvas
   // runs one mode alone. compare.mjs uses both to compare two versions of src/.
   // After body[data-done] appears, read window.panacheBench.runs.
@@ -90,20 +95,32 @@
   const $ = id => document.getElementById(id)
   const tick = () => new Promise(requestAnimationFrame)
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const lines = params.has('lines')
-  const modes = lines
+  const lines = params.has('lines'), glass = params.has('glass'), amount = Math.max(1, Math.min(40, parseInt(params.get('glass')) || 12))
+  const LOOK = { none: 'plain', frost: 'frost', frostLive: 'frost', lens: 'lens', lensLive: 'lens' }
+  const modes = glass
+    ? { none: 'No glass', frost: 'Frosted, Panache', frostLive: 'Frosted, browser', lens: 'Lens, Panache', lensLive: 'Lens, browser' }
+    : lines
     ? { plain: 'No lines', over: 'drawOver', layer: 'World-sized SVG', filter: 'drawOver, medium smoothing' }
     : { live: 'Raw HTML', virtual: 'Virtualized HTML', canvas: 'Canvas 2D' }
   const isPanache = mode => mode !== 'live' && mode !== 'virtual'
   for (const [key, label] of Object.entries(modes)) $('mode').add(new Option(label, key))
-  $('mode').value = lines ? 'over' : 'canvas'
+  $('mode').value = glass ? 'lens' : lines ? 'over' : 'canvas'
+  document.querySelector(`[data-page=${glass ? 'glass' : lines ? 'lines' : 'frames'}]`).remove()
 
   // Brand Directions' phones with the 400 mixed designs beside them. Every design is distinct.
   const MIXED = { x: 9773, y: 7300 }
-  const frames = () => lines ? flow() : [...phones(), ...distinct(400, 1).map(f => ({ ...f, x: f.x + MIXED.x, y: f.y + MIXED.y, mount }))]
-  const BOARD = lines ? 'flow map of 19 phones and 60 lines' : '762 distinct designs (362 phones and 400 mixed)'
+  const frames = mode => glass ? glassPhones(LOOK[mode], amount) : lines ? flow() : [...phones(), ...distinct(400, 1).map(f => ({ ...f, x: f.x + MIXED.x, y: f.y + MIXED.y, mount }))]
+  const BOARD = glass ? `40 phones with ${amount} glass controls each` : lines ? 'flow map of 19 phones and 60 lines' : '762 distinct designs (362 phones and 400 mixed)'
+  if (glass) {
+    const select = $('amount').querySelector('select')
+    $('amount').hidden = false
+    if (![...select.options].some(o => o.value === String(amount))) select.add(new Option(amount))
+    select.value = amount
+    select.onchange = () => { location.search = `?glass=${select.value}` }
+    $('lead').textContent = `One 14-second tour close up over 40 phones, each with ${amount} glass controls. It plays with no glass, then frosted and lens glass, each kept in a canvas by Panache and worked out again by the browser in every frame, in random order. About two minutes. Leave the mouse, keyboard and window alone while it runs.`
+    $('method').textContent = 'The tour pans and pinches between 80% and 120%, where phones are live HTML, then pans the whole board. If every column stays at 100%, raise the glass on each phone: this page sees a slow GPU only once it holds up the next frame. Each mode rebuilds the board, settles for 1.5 s, then follows the same route in the same time. Metrics count motion only.'
+  }
   if (lines) {
-    Object.assign($('other'), { href: '?', textContent: 'HTML and Panache' })
     $('lead').textContent = 'One 16-second tour of a flow map with 19 phones, played with no lines, with 60 lines drawn by drawOver, with the same lines in a world-sized SVG above the board, and with drawOver plus a higher smoothing quality, in random order. About two minutes. Leave the mouse, keyboard and window alone while it runs.'
     $('method').textContent = 'The tour pans the whole board, one section and single phones at reading size, and pinches between them. Each mode rebuilds the board, settles for 1.5 s, then follows the same route in the same time. Metrics count motion only.'
   }
@@ -170,6 +187,28 @@
     const zoom = (s, p, ms, label) => {
       const anchor = { x: (at.x * at.s - p.x * s) / (at.s - s), y: (at.y * at.s - p.y * s) / (at.s - s) }
       add('zoom', { s, x: p.x, y: p.y }, ms, label, { anchor })
+    }
+    if (glass) {
+      const middle = { x: fit.x, y: fit.y }
+      rest(500, 'Whole board')
+      zoom(.8, middle, 900, 'Pinch to 80%')
+      rest(700, 'Reading')
+      pan(1000, 0, 900, 'Pan right')
+      pan(-2000, 0, 1500, 'Reverse left')
+      rest(400, 'Reading')
+      pan(1000, 700, 1000, 'Diagonal')
+      zoom(1.2, at, 700, 'Pinch to 120%')
+      rest(700, 'Reading')
+      pan(-700, 0, 800, 'Pan left at 120%')
+      pan(700, 0, 800, 'Reverse right')
+      zoom(.8, at, 700, 'Pinch out to 80%')
+      pan(0, -900, 1000, 'Pan up')
+      rest(400, 'Reading')
+      zoom(fit.s, fit, 1000, 'Pinch out to whole board')
+      pan(.5 * fit.x, 0, 700, 'Pan the whole board right')
+      pan(-.5 * fit.x, 0, 700, 'Reverse left')
+      rest(300, 'Whole board')
+      return timed(steps)
     }
     if (lines) {
       const across = () => {
@@ -294,12 +333,14 @@
     current?.destroy()
     current = null
     view.replaceChildren()
-    const list = frames()
+    const list = frames(mode)
     const start = performance.now()
     const entry = { mode, list, used: [] }
     if (isPanache(mode)) {
       const scene = await prepare(list)
       entry.previews = performance.now() - start
+      // Leaves the glass to the browser, as every other frame's HTML is.
+      if (mode.endsWith('Live')) scene.glass?.clear()
       entry.canvas = board(view, scene, {
         onRenderer: name => entry.used.push(name),
         drawOver: mode === 'over' || mode === 'filter' ? painter(list) : undefined,
@@ -336,9 +377,16 @@
     if (entry.canvas.stats) { entry.canvas.stats.minMounted = list.length; entry.canvas.stats.maxMounted = 0 }
 
     const steps = route(fit, list)
-    let mounts = 0, maxLive = isPanache(mode) ? world.childElementCount : 0
+    // Phones still drawn through their canvas when they left the board or the tour ended.
+    const isPainted = node => !!node.querySelector(':scope > canvas > [drawable]')
+    let mounts = 0, painted = 0, maxLive = isPanache(mode) ? world.childElementCount : 0
+    const added = new Set()
     const mutations = new MutationObserver(records => {
-      for (const r of records) mounts += r.addedNodes.length
+      for (const r of records) {
+        mounts += r.addedNodes.length
+        for (const node of r.addedNodes) added.add(node)
+        for (const node of r.removedNodes) if (added.delete(node)) painted += Number(isPainted(node))
+      }
       if (isPanache(mode)) maxLive = Math.max(maxLive, world.childElementCount)
     })
     if (isPanache(mode)) mutations.observe(world, { childList: true })
@@ -378,6 +426,7 @@
       mutations.disconnect()
       sizes.disconnect()
     }
+    for (const node of added) painted += Number(isPainted(node))
     performance.measure(`bench:${mode}`, { start: t0, end: last }) // marks the tour in a trace
     const end = steps.at(-1).to, centre = cam.centre()
     const drift = Math.max(Math.abs(centre.x - end.x) * cam.s, Math.abs(centre.y - end.y) * cam.s, Math.abs(Math.log(cam.s / end.s)) * 1000)
@@ -387,7 +436,7 @@
     return {
       mode, used: isPanache(mode) ? entry.used.at(-1) : 'dom', switches: Math.max(0, entry.used.length - 1),
       setup: entry.setup, previews: entry.previews ?? null, elements, frame, size, steps, gaps, drift, stalls,
-      mounts: isPanache(mode) ? mounts : null, maxLive: isPanache(mode) ? maxLive : null,
+      mounts: isPanache(mode) ? mounts : null, painted, maxLive: isPanache(mode) ? maxLive : null,
       minMounted: entry.canvas.stats && mode === 'virtual' ? entry.canvas.stats.minMounted : null,
     }
   }
@@ -399,12 +448,13 @@
     const total = values.reduce((a, b) => a + b, 0)
     const firstZoom = p.steps.findIndex(s => s.kind === 'zoom')
     const pans = (s, after = false) => p.gaps.filter(g => g.motion && p.steps[g.step].kind === 'pan' && p.steps[g.step].from.s === s && g.step > firstZoom === after).map(g => g.gap)
+    const pinches = p.gaps.filter(g => g.motion && p.steps[g.step].kind === 'zoom').map(g => g.gap)
     const onTime = gaps => gaps.filter(g => g < 1.5 * frame).length / gaps.length
     const missed = g => Math.max(0, Math.round(g / frame) - 1)
     const dropped = values.reduce((a, g) => a + missed(g), 0)
     return {
       samples: values.length, fps: 1000 * values.length / total,
-      onTime: onTime(values), whole: onTime(pans(p.steps[0].from.s)), section: onTime(pans(.26, true)), reading: onTime(pans(1, true)), back: onTime(pans(p.steps[0].from.s, true)),
+      onTime: onTime(values), pinching: onTime(pinches), close: onTime([...pans(.8, true), ...pans(1.2, true)]), whole: onTime(pans(p.steps[0].from.s)), section: onTime(pans(.26, true)), reading: onTime(pans(1, true)), back: onTime(pans(p.steps[0].from.s, true)),
       dropped, displayFrames: values.length + dropped,
       p50: pct(sorted, .5), p95: pct(sorted, .95), p99: pct(sorted, .99), worst: sorted.at(-1),
       over50: values.filter(g => g > 50).length,
@@ -421,11 +471,12 @@
     const list = [], { passes, frame } = run
     for (const p of passes) {
       if (isPanache(p.mode) && p.used !== '2d') list.push(`${modes[p.mode]} drew with ${p.used ?? 'no renderer'}.`)
+      if (run.unpainted.includes(modes[p.mode])) list.push(`${modes[p.mode]} kept ${p.painted} of ${p.mounts} phones in a canvas, so this browser did the rest itself. Its two columns for this glass ran the same code.`)
       if (p.switches) list.push(`${modes[p.mode]} switched renderer during the tour.`)
       if (p.drift > 2) list.push(`${modes[p.mode]} ended ${p.drift.toFixed(0)} px off the route.`)
       if (p.frame > 1.15 * frame) list.push(`${modes[p.mode]} was still busy while settling (${p.frame.toFixed(1)} ms frames at rest). Its numbers are judged at ${hz(frame)} Hz.`)
     }
-    if (hz(frame) < 100) list.push(`Chrome drew at ${hz(frame)} Hz, so this isn't a high refresh test. Use a 120 Hz display and turn off Low Power Mode.`)
+    if (hz(frame) < 100) list.push(`The browser drew at ${hz(frame)} Hz, so this isn't a high refresh test. Use a 120 Hz display and turn off Low Power Mode.`)
     return list
   }
   const hz = frame => Math.round(1000 / frame)
@@ -467,6 +518,7 @@
       const frame = Math.min(display, ...passes.map(p => p.frame))
       for (const p of passes) Object.assign(p, summarize(p, frame))
       const result = { date: new Date().toISOString(), order, frame, gpu: await gpu, passes }
+      result.unpainted = passes.filter(p => ['frost', 'lens'].includes(p.mode) && p.painted < p.mounts).map(p => modes[p.mode])
       runs.push(result)
       report(result)
       $('step').textContent = 'Done'
@@ -491,7 +543,11 @@
   const rows = [
     ['Average FPS ↑', p => p.fps, false, v => v.toFixed(1)],
     ['Frames on time ↑', p => p.onTime, false, v => `${(100 * v).toFixed(1)}%`],
-    ...lines ? [
+    ...glass ? [
+      ['On time, panning close up ↑', p => p.close, false, v => `${(100 * v).toFixed(1)}%`],
+      ['On time, pinching ↑', p => p.pinching, false, v => `${(100 * v).toFixed(1)}%`],
+      ['On time, whole board right after zooming out ↑', p => p.back, false, v => `${(100 * v).toFixed(1)}%`],
+    ] : lines ? [
       ['On time, panning the whole board ↑', p => p.whole, false, v => `${(100 * v).toFixed(1)}%`],
       ['On time, panning one section ↑', p => p.section, false, v => `${(100 * v).toFixed(1)}%`],
       ['On time, panning at reading size ↑', p => p.reading, false, v => `${(100 * v).toFixed(1)}%`],
@@ -528,7 +584,7 @@
     const issues = problems(result)
     $('problems').textContent = issues.join(' ')
     const { vw, vh, dpr } = result.passes[0].size
-    $('valid').textContent = issues.length ? '' : `Every mode followed the route${lines ? '' : ' and Canvas 2D drew with Canvas 2D'}, at ${hz(result.frame)} Hz.`
+    $('valid').textContent = issues.length ? '' : `Every mode followed the route${lines || glass ? '' : ' and Canvas 2D drew with Canvas 2D'}, at ${hz(result.frame)} Hz.`
     $('lead').textContent = `${BOARD} · ${vw} × ${vh} at ${dpr}× · ${hz(result.frame)} Hz · order: ${result.order.map(m => modes[m]).join(', ')}`
     $('table').innerHTML = `<table><thead><tr><th>Metric</th>${columns(result).map(p => `<th class="${p.mode}">${modes[p.mode]}</th>`).join('')}</tr></thead><tbody>
       ${cells(result).map(r => `<tr><td>${r.label}</td>${r.shown.map((v, i) => `<td>${r.bold[i] ? `<b>${v}</b>` : v}</td>`).join('')}</tr>`).join('')}</tbody></table>`

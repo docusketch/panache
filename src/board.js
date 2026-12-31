@@ -1,5 +1,6 @@
 import { camera } from './camera.js'
-import { sharpener, sized, stretches } from './previews.js'
+import { paintGlass } from './glass.js'
+import { rasterSize, sharpener, sized, stretches } from './previews.js'
 
 export { prepare } from './previews.js'
 
@@ -84,13 +85,22 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
     node.style.cssText = `position:absolute;pointer-events:auto;overflow:auto;left:${f.x}px;top:${f.y}px;width:${f.width}px;height:${f.height}px`
     node.innerHTML = f.html
     const entry = { node, frame: f, keep: false, activated: false }
+    if (scene.glass.has(f)) {
+      const size = glassSize(f)
+      entry.glass = paintGlass(node, f)
+      entry.glass.seed(sharper.pick(scene.previews.get(f), size.w), size)
+    }
     live.set(f.id, entry)
     world.append(node)
     return entry
   }
 
+  // Sharp up to 150% at 2×. Past that, text in glass frames softens instead of taking more memory.
+  const glassSize = f => rasterSize(f, Math.min(3, Math.ceil(Math.max(1, cam.s) * devicePixelRatio)), 4096)
+
   function removeLive(id, entry) {
     entry.node.remove()
+    entry.glass?.release()
     live.delete(id)
   }
 
@@ -126,6 +136,8 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
       if (entry.frame !== selected && !retained(entry)) removeLive(id, entry)
     }
     for (const f of scene.frames) if (!live.has(f.id) && detailed(f)) insert(f)
+    // Changed frames stay live out of view and zoomed out. They get by with fewer pixels until they can be read again.
+    for (const { glass, frame } of live.values()) glass?.resize(visible(frame) && cam.s >= .4 ? glassSize(frame) : rasterSize(frame, 1))
     warm()
     draw()
   }
@@ -152,7 +164,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
       // containers and reload iframes. Merely visiting a preview costs no cache.
       const retain = () => { entry.keep = true }
       for (const type of ['scroll', 'input', 'click']) node.addEventListener(type, retain, true)
-      f.mount?.(node)
+      f.mount?.(entry.glass?.content ?? node)
       for (const iframe of node.querySelectorAll('iframe')) {
         retain()
         iframe.addEventListener('load', () => cam.frame(iframe))
@@ -254,6 +266,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
       stop.abort()
       resize.disconnect()
       cam.destroy()
+      for (const { glass } of live.values()) glass?.release()
       live.clear()
       // Let go of the photos even if the page still holds this board.
       scene = { ...scene, photos: null }

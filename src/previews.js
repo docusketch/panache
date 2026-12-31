@@ -1,15 +1,17 @@
 // Turns frames into images: the first previews and overview, and sharper copies made while the board is idle.
 // Every image is kept as a list of sizes, smallest first.
+import { isGlass } from './glass.js'
 
 // Charge the upgrade budget for the exact pixels raster will allocate.
-function rasterSize({ width, height }, density) {
-  const scale = Math.min(density, 2048 / Math.max(width, height))
+export function rasterSize({ width, height }, density, longest = 2048) {
+  const scale = Math.min(density, longest / Math.max(width, height))
   return { w: Math.ceil(width * scale), h: Math.ceil(height * scale) }
 }
 
 // Load every photo under a node and hold it in `photos`. Chrome drops a file once no element uses it, and HTML
 // inserted later would then show without its photo until it downloads again. Decoded pixels stay Chrome's to free.
-async function hold(node, photos) {
+// Calls onGlass if the design uses glass.
+async function hold(node, photos, onGlass) {
   // A photo that fails to load counts as loaded: the rest of the design can still be drawn.
   const keep = (src, crossOrigin = null) => {
     const key = `${crossOrigin} ${src}`
@@ -19,8 +21,11 @@ async function hold(node, photos) {
       for (const type of ['load', 'error']) image.addEventListener(type, done)
     })
   }
-  const backgrounds = [...node.querySelectorAll('*')].flatMap(el =>
-    [...getComputedStyle(el).backgroundImage.matchAll(/url\("(?!data:)([^"]+)"\)/g)].map(([, src]) => keep(src)))
+  const backgrounds = [...node.querySelectorAll('*')].flatMap(el => {
+    const style = getComputedStyle(el)
+    if (onGlass && isGlass(el, style)) { onGlass(); onGlass = null }
+    return [...style.backgroundImage.matchAll(/url\("(?!data:)([^"]+)"\)/g)].map(([, src]) => keep(src))
+  })
   await Promise.all([...backgrounds, ...[...node.querySelectorAll('img')].map(async img => {
     await img.decode()
     if (!img.currentSrc.startsWith('data:')) await keep(img.currentSrc, img.crossOrigin)
@@ -28,7 +33,7 @@ async function hold(node, photos) {
 }
 
 // A supplied image wins for scripted or externally hosted content.
-async function raster(f, density, photos, signal) {
+async function raster(f, density, photos, { signal, onGlass } = {}) {
   const { html, preview, width, height } = f
   const bitmap = document.createElement('canvas')
   const { w, h } = rasterSize(f, density)
@@ -51,9 +56,9 @@ async function raster(f, density, photos, signal) {
     document.body.append(bitmap)
     const cancel = () => bitmap.remove()
     signal?.addEventListener('abort', cancel)
-    let timer, wait
+    let timer, wait, glass = false
     try {
-      await hold(node, photos)
+      await hold(node, photos, onGlass && (() => { glass = true }))
       await document.fonts.ready
       signal?.throwIfAborted()
       await new Promise((resolve, reject) => {
@@ -74,6 +79,7 @@ async function raster(f, density, photos, signal) {
         }
         bitmap.requestPaint()
       })
+      if (glass) onGlass()
       return bitmap
     } catch {
       signal?.throwIfAborted()
@@ -151,19 +157,20 @@ export async function prepare(frames) {
   overview.height = Math.ceil(height * scale)
   const ctx = overview.getContext('2d')
   ctx.scale(overview.width / width, overview.height / height)
-  const previews = new Map(), photos = new Map()
+  const previews = new Map(), photos = new Map(), glass = new Set()
   // Keep decode concurrency independent of board size.
   // Share a 24 megapixel budget across distinct designs, not their placements.
   const density = Math.min(2, Math.sqrt(24e6 / area))
   const jobs = designs.values()
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (const placements of jobs) {
-      const sizes = halve(await raster(placements[0], density, photos))
+      const onGlass = () => placements.forEach(frame => glass.add(frame))
+      const sizes = halve(await raster(placements[0], density, photos, { onGlass }))
       for (const frame of placements) previews.set(frame, sizes)
     }
   }))
   for (const f of frames) ctx.drawImage(sized(previews.get(f), f.width * scale), f.x, f.y, f.width, f.height)
-  return { frames, width, height, previews, photos, overview: halve(overview), scale }
+  return { frames, width, height, previews, photos, glass, overview: halve(overview), scale }
 }
 
 // The nearest designs whose sharper copies fit in the pixel budget. Repeated placements share a preview, so they cost
@@ -212,7 +219,7 @@ export function sharpener(onReady) {
         if (signal.aborted) return
         const [sizes, f] = queue.shift()
         try {
-          const bitmap = await raster(f, 2, photos, signal)
+          const bitmap = await raster(f, 2, photos, { signal })
           if (signal.aborted) return
           sharp.set(sizes, halve(bitmap))
           onReady(f, sizes)

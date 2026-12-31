@@ -560,6 +560,268 @@ test('redraw shows changed marks and keeps the sharp previews', async () => {
   colour(await shown(...mark), BLUE, 'mark after redraw')
 })
 
+// ---- Glass ----
+
+// A list that scrolls from red to blue under a bar of white glass, with a field in it.
+const glassFrame = more => ({
+  id: 'glass', x: 0, y: 0, width: 240, height: 160,
+  html: `<section style="overflow:hidden;position:relative;width:240px;height:160px">
+    <div class="list" style="height:160px;overflow:auto;background:blue">
+      <button style="border:0;display:block;width:240px;height:160px;background:red"></button>
+      <input style="display:block;margin:0;width:200px;height:40px">
+      <div style="height:300px"></div>
+    </div>
+    <div style="position:absolute;bottom:0;width:240px;height:48px;backdrop-filter:blur(6px);background:#ffffff33;pointer-events:none"></div>
+  </section>`, ...more,
+})
+const drawsHTML = 'drawElementImage' in CanvasRenderingContext2D.prototype
+// Whether an element is drawn through its frame's own canvas rather than blurred again in every frame.
+const painted = el => !!el.closest('canvas')
+const underGlass = a => shown(...toScreen(a, 110, 135))
+
+test('glass shows what is behind it now through a click, a scroll, a pan, a zoom and Escape', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  const a = await mount([glassFrame({ mount(node) {
+    const button = node.querySelector('button')
+    button.onclick = () => { button.style.background = 'lime' }
+  } }), solid('plain', 300, 0, 'red')])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  const button = a.view.querySelector('button'), list = a.view.querySelector('.list')
+  equal(painted(button), true, 'glass frame painted once selected')
+  equal([...a.view.querySelectorAll('.cam-world canvas')].length, 1, 'canvases for one glass frame and one plain frame')
+  colour(await underGlass(a), [255, 51, 51, 255], 'glass over the red button')
+  await click(...toScreen(a, 120, 60))
+  await frames(3)
+  colour(await underGlass(a), [51, 255, 51, 255], 'glass after the click turned it green')
+  await wheel(...toScreen(a, 120, 60), 0, 260)
+  await until(() => list.scrollTop > 200, 'the list to scroll')
+  await frames(6)
+  const scrolled = list.scrollTop
+  colour(await underGlass(a), [51, 51, 255, 255], 'glass over the scrolled list')
+  await sleep(200) // a wheel right after the last one would still scroll the list
+  await wheel(...background(a), 26, 0)
+  await frames(2)
+  equal(list.scrollTop, scrolled, 'scroll position from the start of a pan')
+  await rested(a.cam)
+  colour(await underGlass(a), [51, 51, 255, 255], 'glass after a pan')
+  await wheel(...toScreen(a, 120, 60), 0, 30, CTRL)
+  await rested(a.cam)
+  colour(await underGlass(a), [51, 51, 255, 255], 'glass after a zoom')
+  a.view.focus()
+  await press('Escape')
+  await rested(a.cam)
+  equal(a.selected, undefined, 'selection after Escape')
+  equal(list.scrollTop, scrolled, 'scroll position after Escape')
+  colour(await underGlass(a), [51, 51, 255, 255], 'glass after Escape')
+})
+
+test('text typed in a glass frame can be undone after a pan and a visit elsewhere', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  const a = await mount([glassFrame()])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  const field = a.view.querySelector('input'), list = a.view.querySelector('.list')
+  await click(...toScreen(a, 120, 60))
+  list.scrollTop = 160
+  await frames(2)
+  await click(...centre(field))
+  await type('ab')
+  equal(field.value, 'ab', 'typed text')
+  await wheel(...background(a), 26, 0)
+  await rested(a.cam)
+  a.view.focus()
+  await press('Escape')
+  await rested(a.cam)
+  equal(a.selected, undefined, 'selection after Escape')
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  await click(...centre(field))
+  document.execCommand('undo')
+  assert(field.value !== 'ab', 'undo did nothing')
+  await settle(a.cam)
+})
+
+test('selected text in a glass frame stays selected through a pan', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  const html = glassFrame().html.replace('<input', '<div class="note" contenteditable style="height:40px">abcdef</div><input')
+  const a = await mount([glassFrame({ html })])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  await click(...toScreen(a, 120, 60))
+  await frames(2)
+  const note = a.view.querySelector('.note')
+  note.focus({ preventScroll: true })
+  getSelection().selectAllChildren(note)
+  await wheel(...background(a), 26, 0)
+  await rested(a.cam)
+  await type('q')
+  equal(note.textContent, 'q', 'text typed over the selection')
+})
+
+test('in a glass frame that clips nothing itself, the wheel scrolls the entered list and pans the board beside it', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  const html = `<div class="list" style="height:110px;overflow:auto;background:blue">
+    <button style="border:0;display:block;width:240px;height:160px;background:red;backdrop-filter:blur(1px)"></button><div style="height:300px"></div></div>`
+  const a = await mount([glassFrame({ html })])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  await click(...toScreen(a, 120, 60))
+  await frames(3)
+  const before = camState(a), list = a.view.querySelector('.list')
+  await wheel(...toScreen(a, 120, 60), 0, 90)
+  await until(() => list.scrollTop > 80, 'the list to scroll')
+  sameCam(a, before, 'wheel over the entered list')
+  await sleep(200) // a wheel right after the last one would still belong to the list
+  await wheel(...toScreen(a, 120, 140), 0, 30)
+  await settle(a.cam)
+  near(a.cam.y, before.y - 30, .5, 'board y after a wheel beside the list')
+})
+
+test('a glass frame keeps its undo history, and shows new content, after its board was hidden', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  const a = await mount([glassFrame()])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  const field = a.view.querySelector('input'), button = a.view.querySelector('button'), list = a.view.querySelector('.list')
+  field.focus({ preventScroll: true })
+  await type('ab')
+  a.view.style.display = 'none'
+  await frames(3)
+  button.style.background = 'lime'
+  await frames(3)
+  a.view.style.display = ''
+  a.cam.measure()
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  list.scrollTop = 0
+  await frames(3)
+  equal(painted(field), true, 'painted after the board was hidden')
+  colour(await underGlass(a), [51, 255, 51, 255], 'glass over what changed while hidden')
+  field.focus({ preventScroll: true })
+  document.execCommand('undo')
+  assert(field.value !== 'ab', 'undo did nothing')
+  await settle(a.cam)
+})
+
+test('selected text stays selected when a glass frame embeds a page', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  const html = glassFrame().html.replace('<input', '<div class="note" contenteditable style="height:40px">abcdef</div><input')
+  const a = await mount([glassFrame({ html })])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  const note = a.view.querySelector('.note'), list = a.view.querySelector('.list')
+  note.focus({ preventScroll: true })
+  getSelection().selectAllChildren(note)
+  list.append(document.createElement('iframe'))
+  await frames(3)
+  equal(painted(note), false, 'painted with an embedded page')
+  await type('q')
+  equal(note.textContent, 'q', 'text typed over the selection')
+  await settle(a.cam)
+
+  const b = await mount([glassFrame()], { left: 680 })
+  b.board.focus(b.frames[0])
+  await rested(b.cam)
+  const other = b.view.querySelector('input')
+  other.value = 'abcdef'
+  other.focus({ preventScroll: true })
+  other.setSelectionRange(1, 5)
+  b.view.querySelector('.list').append(document.createElement('iframe'))
+  await frames(3)
+  equal(document.activeElement, other, 'focus after the page was embedded')
+  equal([other.selectionStart, other.selectionEnd].join(), '1,5', 'selection in the field')
+  await settle(b.cam)
+})
+
+test('glass is never blank, from the moment it appears and through each change of size', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  setDensity(2)
+  const a = await mount([glassFrame()]), seen = []
+  const watch = new MutationObserver(() => {
+    const canvas = a.view.querySelector('.cam-world canvas')
+    if (canvas) seen.push([canvas.width, canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 4, 1, 1).data[3]])
+  })
+  watch.observe(a.view.querySelector('.cam-world'), { childList: true, attributes: true, subtree: true, attributeFilter: ['width'] })
+  for (const scale of [1, 1.4, 1]) { a.cam.place(scale, 120, 80); await rested(a.cam) }
+  watch.disconnect()
+  assert(new Set(seen.map(([w]) => w)).size === 2, `sizes seen: ${JSON.stringify(seen)}`)
+  for (const [width, alpha] of seen) equal(alpha, 255, `opacity of the content when ${width} wide`)
+})
+
+test('changed glass frames give back pixels out of view, and all of them after destroy', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  setDensity(2)
+  const a = await mount([glassFrame(), solid('far', 2000, 0, 'red')])
+  a.cam.place(1.4, 120, 80)
+  await rested(a.cam)
+  await click(...toScreen(a, 120, 60))
+  await rested(a.cam)
+  await click(...toScreen(a, 120, 60))
+  const canvas = a.view.querySelector('.cam-world canvas')
+  a.cam.place(1.4, 2100, 80)
+  await rested(a.cam)
+  equal(canvas.isConnected, true, 'changed frame kept')
+  equal(canvas.width, 240, 'canvas width out of view')
+  a.cam.place(1.4, 120, 80)
+  await rested(a.cam)
+  equal(canvas.width, 720, 'canvas width back in view')
+  colour(await underGlass(a), [255, 51, 51, 255], 'glass back in view')
+  a.destroy()
+  equal(canvas.width, 0, 'canvas width after destroy')
+})
+
+test('a glass frame can redraw itself, and shows plain HTML once it embeds a page', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  let node
+  const a = await mount([glassFrame({ mount(el) { node = el } })])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  node.innerHTML = a.frames[0].html.replace('background:red', 'background:lime')
+  await frames(3)
+  equal(painted(node.querySelector('button')), true, 'painted after a redraw')
+  colour(await underGlass(a), [51, 255, 51, 255], 'glass after a redraw')
+  node.querySelector('.list').append(document.createElement('iframe'))
+  await frames(3)
+  equal(painted(node.querySelector('iframe')), false, 'painted with an embedded page')
+  colour(await underGlass(a), [51, 255, 51, 255], 'glass with an embedded page')
+  await wheel(...background(a), 26, 0)
+  await rested(a.cam)
+  equal(painted(node.querySelector('iframe')), false, 'painted with an embedded page, after a pan')
+})
+
+test('a frame that bends its content through an SVG filter is painted like other glass', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  // Swaps red and blue, so a blue box shows red only where the filter works.
+  const html = `<svg width="0" height="0" style="position:absolute"><filter id="swap" color-interpolation-filters="sRGB">
+    <feColorMatrix values="0 0 1 0 0  0 1 0 0 0  1 0 0 0 0  0 0 0 1 0"/></filter></svg>
+    <div class="bent" style="height:160px;background:blue;filter:url(#swap)"></div>`
+  const a = await mount([{ ...glassFrame(), html }, { ...solid('faded', 300, 0, 'red'), html: '<div class="faded" style="height:150px;background:red;filter:opacity(1)"></div>' }])
+  a.cam.place(1, 250, 80)
+  await rested(a.cam)
+  equal(painted(a.view.querySelector('.bent')), true, 'frame with an SVG filter painted')
+  equal(painted(a.view.querySelector('.faded')), false, 'frame with a plain CSS filter painted')
+  colour(await shown(...toScreen(a, 110, 80)), RED, 'filtered content')
+})
+
+test('glass frames get the pixels for the zoom they rest at, up to three for each CSS pixel', async () => {
+  if (!drawsHTML) skip('no HTML-in-Canvas')
+  setDensity(2)
+  // This bar is glass through ::after, not an element's own style.
+  const html = glassFrame().html.replace('backdrop-filter:blur(6px);background:#ffffff33', '')
+    .replace('position:absolute;bottom', '--bar:1;position:absolute;bottom').replace('<section', '<style>[style*="--bar"]::after { content:""; position:absolute; inset:0; backdrop-filter:blur(6px); background:#ffffff33 }</style><section')
+  const a = await mount([glassFrame({ html })])
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  const canvas = a.view.querySelector('.cam-world canvas')
+  for (const [scale, width] of [[1, 480], [1.4, 720], [3, 720], [1, 480]]) {
+    a.cam.place(scale, 120, 80)
+    await rested(a.cam)
+    equal(canvas.width, width, `canvas width at ${scale}`)
+    colour(await underGlass(a), [255, 51, 51, 255], `glass at ${scale}`)
+  }
+})
+
 // ---- Previews ----
 
 // Red, then blue columns, 400 wide in all.

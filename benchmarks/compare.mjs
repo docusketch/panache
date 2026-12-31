@@ -160,6 +160,7 @@ const tour = query => async (page, evaluate) => {
     const check = () => {
       if (!document.body.dataset.done) return
       const run = panacheBench.runs[0]
+      if (run?.unpainted.length) return no(Error('Panache left glass to the browser in: ' + run.unpainted.join(', ')))
       run ? ok(run.passes.map(p => ({ name: p.mode, fps: p.fps, onTime: p.onTime, p50: p.p50, p99: p.p99, worst: p.worst, setup: p.setup, drift: p.drift, size: p.size, frames: p.gaps.length })))
         : no(Error(document.getElementById('lead').textContent))
     }
@@ -274,8 +275,9 @@ const tours = {
   board: { url: '?autorun=1&order=canvas', run: tour('board') },
   lines: { url: '?lines&autorun=1&order=plain,over', run: tour('lines') },
   input: { url: '', run: input },
+  glass: { url: '?glass&autorun=1', run: tour('glass') },
 }
-const labels = { canvas: '762-design tour', plain: 'Flow map', over: 'Flow map, drawOver', flick: 'Flick', keys: 'Arrow keys', notches: 'Mouse wheel zoom', glide: 'Click to fly', content: 'Wheel over content' }
+const labels = { canvas: '762-design tour', plain: 'Flow map', over: 'Flow map, drawOver', none: 'No glass', frost: 'Frosted, Panache', frostLive: 'Frosted, browser', lens: 'Lens, Panache', lensLive: 'Lens, browser', flick: 'Flick', keys: 'Arrow keys', notches: 'Mouse wheel zoom', glide: 'Click to fly', content: 'Wheel over content' }
 const metrics = [
   ['Average FPS', 'fps', 1], ['Frames on time (%)', 'onTime', 1, 100], ['Median gap (ms)', 'p50', 1], ['99th percentile gap (ms)', 'p99', 1], ['Longest pause (ms)', 'worst', 1],
   ['Main thread per frame (ms)', 'main', 2], ['Script per frame (ms)', 'script', 3], ['Style, layout and paint per frame (ms)', 'layout', 3],

@@ -61,7 +61,8 @@ export const scrollOwner = (world, mode, outline) => {
   }
   const nearestClip = (el) => {
     for (; el && el !== world; el = el.parentElement) {
-      if (/hidden|clip/.test(getComputedStyle(el).overflow)) return el
+      // Not the canvas that a glass frame is drawn into (glass.js): the browser clips it, the design doesn't.
+      if (el.localName !== 'canvas' && /hidden|clip/.test(getComputedStyle(el).overflow)) return el
     }
     return null
   }

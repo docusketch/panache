@@ -22,6 +22,12 @@ While idle, the board renders sharper previews one at a time, up to 2× and 2,04
 
 `drawOver` paints on that same canvas while the board shows only previews. When any live HTML exists, including an edited frame that stays live after you zoom out, it paints on a second canvas above the HTML, the size of the view. The board picks the canvas on every draw, so lines never drop behind HTML that a zoom or pan has just inserted.
 
+`glass.js` handles live frames that use `backdrop-filter` or an SVG filter, `filter: url(…)`. Where the browser can draw HTML into a canvas, the frame's HTML sits in a canvas of its own, which the browser repaints when the content changes. A camera move only transforms the finished picture. The preview stands in until the first paint, and a new size waits for the next one, so the frame is never blank.
+
+At rest the canvas gets the pixels its zoom needs, up to three for each CSS pixel and 4,096 on its longer side, so text in it softens past 150% on a 2× display, or sooner in a very large frame. A 393 × 852 phone takes about 5 MB at 2× and 12 MB at 3×. A changed frame that stays live drops to one pixel for each CSS pixel while it's out of view or the board is below 40% zoom, and looks soft on the way back until the camera rests.
+
+The HTML never moves back out, because that would lose undo history, selections and scroll positions. Scrolling inside such a frame therefore repaints it. The exceptions are a frame that adds an iframe, because Chrome 159 can crash there, and one the browser fails to draw. Those become plain HTML for good, and the browser works their glass out again in every frame. The switch keeps selections and scroll positions but clears undo history.
+
 When you zoom in, Panache predicts the viewport at reading size around your pointer or pinch. For a glide it knows the destination. It prepares up to eight nearby designs as inert HTML before the first zoom paint, without selecting them or calling `mount`.
 
 At the start of a pan at 40% zoom or closer, Panache prepares up to eight designs in the next viewport along your direction of travel. During a gesture the canvas draws existing previews and never generates new images.
