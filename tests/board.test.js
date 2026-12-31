@@ -1,8 +1,8 @@
 import { board, prepare } from '../src/board.js'
 import {
-  CTRL, assert, background, camState, centre, click, colour, drag, equal, frameCentre, frames, hideTab, idle, keyDown,
-  keyUp, mount, move, near, pixel, press, rested, sameCam, setDensity, settle, showTab, shown, skip, sleep, solid,
-  test, toScreen, touch, type, until, wheel,
+  CTRL, assert, background, camState, centre, click, collectGarbage, colour, drag, equal, frameCentre, frames,
+  hideTab, idle, keyDown, keyUp, mount, move, near, pixel, press, rested, sameCam, setDensity, settle, showTab,
+  shown, skip, sleep, solid, test, toScreen, touch, type, until, wheel,
 } from './harness.js'
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255]
@@ -590,6 +590,56 @@ test('previews prepared in a hidden tab keep the page styles', async () => {
     const a = await mounting
     colour(pixel(a, ...frameCentre(a, 'styled')), BLUE, 'frame styled by the page')
   } finally { style.remove() }
+})
+
+// ---- Photos ----
+
+const canDrawHTML = CanvasRenderingContext2D.prototype.drawElementImage && HTMLCanvasElement.prototype.requestPaint
+let photo = 0
+const photoURL = () => `/once/${++photo}.svg`
+const available = src => new Promise(r => Object.assign(new Image(), { onload: () => r(true), onerror: () => r(false), src }))
+
+test('photos stay in frames that a zoom or a pan brings to life', async () => {
+  // Elsewhere previews are drawn without external photos.
+  if (!canDrawHTML) skip('needs HTML-in-Canvas')
+  const fill = 'display:block;width:100%;height:100%'
+  const make = () => [
+    `<img src="${photoURL()}" style="${fill}">`,
+    `<div style="${fill};background-image:url(${photoURL()})"></div>`,
+  ].map((html, i) => ({ id: i, x: i * 1000, y: 0, width: 400, height: 300, html }))
+  const live = t => t.view.querySelector('.cam-world').childElementCount
+  for (const gesture of ['zoom', 'pan']) for (const id of [0, 1]) {
+    const label = `${id ? 'background' : 'img'} on a ${gesture}`
+    const a = await mount(make())
+    if (gesture === 'pan') a.cam.place(1, 700, 150) // in the gap, with a frame off each side
+    await rested(a.cam)
+    equal(live(a), 0, `live frames before, ${label}`)
+    if (gesture === 'zoom') colour(pixel(a, ...frameCentre(a, id)), BLUE, `preview, ${label}`)
+    await collectGarbage()
+    if (gesture === 'pan') await wheel(...centre(a.view), id ? 500 : -500, 0)
+    else await wheel(...frameCentre(a, id), 0, -30, CTRL)
+    await settle(a.cam)
+    assert(live(a), `no live HTML, ${label}`)
+    colour(await shown(...frameCentre(a, id)), BLUE, `live frame, ${label}`)
+    a.destroy()
+  }
+})
+
+test('update and destroy let go of the photos they replace', async () => {
+  if (!canDrawHTML) skip('needs HTML-in-Canvas')
+  const [first, second] = [photoURL(), photoURL()]
+  const make = src => [{ ...solid('photo', 0, 0, 'red', [2000, 1500]), html: `<img src="${src}" style="width:100%">` }]
+  const a = await mount(make(first))
+  await collectGarbage()
+  assert(await available(first), 'the photo was dropped while its board was up')
+  a.board.update(await prepare(make(second)))
+  await rested(a.cam)
+  await collectGarbage()
+  assert(!await available(first), 'update kept a photo that no frame uses')
+  assert(await available(second), 'update dropped the photo of the new frame')
+  a.destroy()
+  await collectGarbage()
+  assert(!await available(second), 'destroy kept a photo')
 })
 
 // ---- Large boards ----

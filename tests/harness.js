@@ -79,6 +79,8 @@ export async function hideTab() {
   if (!document.hidden) await new Promise(r => document.addEventListener('visibilitychange', r, { once: true }))
 }
 export const showTab = () => cdp('showTab')
+// Frees what nothing uses, as the browser does whenever it likes.
+export const collectGarbage = () => cdp('HeapProfiler.collectGarbage')
 
 // ---- Time ----
 

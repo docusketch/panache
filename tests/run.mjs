@@ -18,7 +18,15 @@ const grep = process.argv[2] ?? ''
 let browser, ws, profile, timer
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json' }
+const sent = new Set()
 const server = createServer(async (req, res) => {
+  // A blue photo that each URL serves only once, so a page that lets go of it cannot get it back.
+  if (req.url.startsWith('/once/')) {
+    if (sent.has(req.url)) return res.writeHead(404).end()
+    sent.add(req.url)
+    return res.writeHead(200, { 'content-type': types['.svg'], 'cache-control': 'no-store' })
+      .end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><path fill="#00f" d="M0 0h40v30H0z"/></svg>')
+  }
   const path = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://x').pathname))
   if (path !== root && !path.startsWith(root + sep)) return res.writeHead(403).end()
   try {
@@ -96,7 +104,7 @@ listeners.set('Runtime.bindingCalled', async ({ name, payload }) => {
   try {
     if (method === 'hideTab') await hideTab()
     else if (method === 'showTab') await showTab()
-    else if (/^(Input\.|Page\.captureScreenshot$)/.test(method)) result = await page(method, params)
+    else if (/^(Input\.|Page\.captureScreenshot$|HeapProfiler\.collectGarbage$)/.test(method)) result = await page(method, params)
     else throw Error(`Not allowed: ${method}`)
   } catch (e) { error = e.message }
   await page('Runtime.evaluate', { expression: `__cdpReply(${id}, ${JSON.stringify(error)}, ${JSON.stringify(result)})` })

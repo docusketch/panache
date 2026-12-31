@@ -10,6 +10,8 @@ Serve the repository [over HTTP](using-panache.md#start-with-two-frames) and ope
 
 Shrinking an image by more than half in one draw skips pixels and breaks up small text. Panache therefore halves each preview and the overview up front, repeatedly, until its longer side is 128 pixels or less, and draws the smallest copy that covers the pixels on screen. The copies add roughly a third to the memory of each preview they are made for. Pass what `prepare` returns to `board` or `update` as it is: its contents can change between versions. Nothing is filtered again during a move.
 
+With HTML-in-Canvas, `prepare` waits for each `<img>` and `background-image` photo and keeps its file in memory with the previews. Chrome drops a photo that no element uses, so without this, HTML inserted by a zoom or pan could appear without its photos until they downloaded again. Only the files are kept: Chrome still frees decoded pixels when it needs the memory. The files go when `update` replaces the scene or `destroy` runs, unless your code still holds the old scene.
+
 While idle, the board renders sharper previews one at a time, up to 2× and 2,048 pixels per side. Visible designs take priority, starting near the center or where the pointer pauses in the overview. Camera movement cancels pending upgrades. Repeated placements share an upgrade, and distant upgrades make room for nearby ones. The extra cache holds at most eight million pixels plus their smaller copies, not counting the original previews or live HTML.
 
 ## Moving the camera

@@ -70,6 +70,7 @@ Headings and labels between frames can be HTML in one layer under the canvas. Cr
 - Use trusted markup only. Attach behavior in `mount(node)` and scope selectors to `node`. See the [demo](../index.html) for a working button, a keyboard-accessible frame picker and frames of different sizes.
 - Don't use `backdrop-filter` in frame HTML, or in page chrome that touches the board, such as a sticky top bar. The GPU has to blur what is behind it again on every frame of a move. Panning a flow map at 100% on an Apple M6 virtual machine took 6.1–7.3 ms of GPU work a frame with blurred buttons and a blurred top bar, and 0.4 ms without. The bar alone took 3.6–4.3 ms zoomed out. Use a solid or translucent background.
 - For embedded pages, scripts or external styles, supply a matching `preview` image URL. Use the same origin or a server that allows CORS. Only same-origin iframes can forward gestures to the camera.
+- Don't preload photos yourself. `prepare` waits for photos in `<img>` and `background-image` and [keeps their files](how-it-works.md#preparing-a-board) for as long as the board uses them. It doesn't do this for photos in `::before`, `::after` or CSS masks, or in frames with a `preview` or an iframe.
 - In a framework, create the board once in an empty, positioned container with a defined size. Call `canvas.update(await prepare(nextFrames))` when designs change and `canvas.destroy()` on teardown. Keep saved data outside the board if it must survive a reload.
 
 ## Use the camera without frames

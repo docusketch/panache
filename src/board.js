@@ -32,7 +32,7 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
     const distance = f => (f.x + f.width / 2 - centre.x) ** 2 + (f.y + f.height / 2 - centre.y) ** 2
     const nearby = scene.frames.filter(f => !live.has(f.id) && (f.preview || canPreviewHTML(f)))
     nearby.sort((a, b) => Number(visible(b)) - Number(visible(a)) || distance(a) - distance(b))
-    sharper.upgrade(nearby, scene.previews)
+    sharper.upgrade(nearby, scene)
   }
 
   function draw() {
@@ -253,6 +253,8 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
       resize.disconnect()
       cam.destroy()
       live.clear()
+      // Let go of the photos even if the page still holds this board.
+      scene = { ...scene, photos: null }
       canvas.remove()
       over?.remove()
       world.remove()
