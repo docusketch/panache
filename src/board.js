@@ -227,6 +227,8 @@ export function board(view, scene, { onMove, onSelect, onRenderer, drawOver } = 
     // For when only what drawOver draws has changed.
     redraw() { draw() },
     update(next) {
+      // The previews of an update can still be rendering when the board is destroyed.
+      if (stop.signal.aborted) return
       sharper.clear()
       const byId = new Map(next.frames.map(f => [f.id, f]))
       for (const [id, entry] of live) {

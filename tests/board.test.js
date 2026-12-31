@@ -135,6 +135,20 @@ test('destroy removes everything the board added and stops listening', async () 
   equal(plain.children.length, 0, 'children left after the second board')
 })
 
+test('an update that arrives after destroy does nothing', async () => {
+  let mounts = 0, draws = 0
+  const frames = () => [{ ...solid('red', 0, 0, 'red'), mount() { mounts++ } }, solid('blue', 240, 0, 'blue')]
+  const a = await mount(frames(), { drawOver() { draws++ } })
+  a.board.focus(a.frames[0])
+  await rested(a.cam)
+  const next = await prepare(frames())
+  a.destroy()
+  const before = [mounts, a.selections.length, draws].join()
+  a.board.update(next)
+  await sleep(700)
+  equal([mounts, a.selections.length, draws].join(), before, 'mount, onSelect and drawOver calls after destroy')
+})
+
 // ---- Panning ----
 
 test('a pan prepares HTML ahead of the leading edge, then releases unused designs', async () => {
