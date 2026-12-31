@@ -506,6 +506,34 @@ test('a resized window keeps the same point at the centre of the view', async ()
   equal(t.cam.s, 1.5, 'scale')
 })
 
+test('a glide still reaches its target when the window is resized on the way', async () => {
+  const t = await live('')
+  t.cam.glide({ x: 1280, y: 700, s: 1.5 })
+  await frames(5)
+  t.view.style.width = '400px'
+  t.view.style.height = '300px'
+  dispatchEvent(new Event('resize'))
+  await settle(t.cam)
+  samePoint(t.cam.centre(), { x: 1280, y: 700 }, 'at the centre')
+  near(t.cam.s, 1.5, 1e-6, 'scale')
+})
+
+test('a flick goes its full way when the window is resized', async () => {
+  const t = await live('')
+  t.cam.set({ x: -1000, y: -800 })
+  await rested(t.cam)
+  await move(400, 200)
+  await mouseDown(400, 200)
+  await pull(400, 200, -120, 60)
+  const from = t.cam.centre()
+  await mouseUp(280, 260)
+  await frames(3)
+  t.view.style.width = '400px'
+  dispatchEvent(new Event('resize'))
+  await settle(t.cam)
+  near(t.cam.centre().x - from.x, 220.5, 3, 'x travelled by the flick')
+})
+
 test('measure follows a view that moved on the page', async () => {
   const t = await live('')
   t.view.style.left = '180px'

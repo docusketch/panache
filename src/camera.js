@@ -420,11 +420,12 @@ export const camera = (view, world, {
     const dx = need(r.left - rl, r.right - rl, vw), dy = need(r.top - rt, r.bottom - rt, vh)
     if (dx || dy) keyPan(dx, dy)
   }, on)
-  // A resized window keeps the same point of the world at its centre.
+  // A resized window keeps the same point of the world at its centre. Motion under way goes on from there.
   addEventListener('resize', () => {
-    const w = api.centre()
+    const { x, y } = api.centre()
     measure()
-    api.place(c.s, w.x, w.y)
+    c = { x: vw / 2 - x * c.s, y: vh / 2 - y * c.s, s: c.s }
+    applyMove()
   }, on)
 
   const api = {
