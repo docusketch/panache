@@ -62,9 +62,45 @@ On a Mac satellite, three runs are enough to see 0.25 ms of extra script per fra
 
 `compare.mjs` drives Chrome only. Safari draws previews through SVG, which Chrome never does, so after changing previews also open `/benchmarks/?autorun=1&order=canvas` in Safari on both versions with `safaridriver`. Check that both boards are the same size. If Safari stops opening, start a new satellite.
 
-## What the benchmarks can't catch
+## Estimate missed display refreshes
 
-No design or page chrome here uses `backdrop-filter`, so neither benchmark shows what blur costs. Blur adds GPU work to every frame of a move, and a frame callback can stay on time while that work grows. See [bringing your own HTML](../docs/using-panache.md#bring-your-own-html) for measurements. To check a board for it, record a performance trace and compare GPU time with the blur on and off.
+The benchmark page times animation frame callbacks, which can stay on time while the GPU shows frames late. `frames.mjs` moves any Panache board in a real Chrome window and reads from Chrome's trace when each frame was due on the display.
+
+```sh
+node benchmarks/frames.mjs before=http://localhost:8000/a.html after=http://localhost:8000/b.html --runs 6
+```
+
+It pans near the same frames, pinches, flicks across the board and pans the whole board. With `--select` it clicks a frame near the middle, then pans, pinches and scrolls inside it. It needs Node 22 or later, Chrome and a GPU. Leave the screen alone while it runs, use an even number of runs, and only compare boards within one command. The comment at the top of the file lists the options.
+
+- The times are Chrome's predictions, so read the results as estimates. As a check, blocking a page for 40 ms twice a second raised its missed refreshes from 0.3–1.2% to 2.7–4.0%.
+- The board must be large enough to pan about 2,800 pixels sideways at 100%. On a smaller one it stops with an error.
+- The wait before a move's first frame isn't in the percentage. It has its own column.
+- It counts every frame the window shows. It stops if a pan or pinch doesn't end where it was sent, and warns if a CSS animation is running, because those frames would hide the board's missed ones.
+- It turns off `ThrottleMainFrameTo60Hz`, a Chrome experiment that holds pages to 60 updates a second. A browser with that experiment on will show fewer frames than this.
+
+No design or page chrome here uses `backdrop-filter`, so to see what [blur](../docs/using-panache.md#bring-your-own-html) costs, run `frames.mjs` on your own board with it on and off.
+
+### Test a large window at 120 Hz
+
+A Mac satellite's own display stops at 60 Hz, which hides some costs. Start the virtual display in [display.m](display.m) first, and go on once its log ends in `120.0 Hz`:
+
+```sh
+clang -fobjc-arc -framework Foundation -framework CoreGraphics benchmarks/display.m -o /tmp/display
+nohup /tmp/display 120 >/tmp/display.log 2>&1 &
+```
+
+`layers.html` is a board to test there: 114 phones with headings and section backgrounds in an HTML layer under the canvas, and lines over the phones. Add `?bare` to leave the HTML layer out. To compare two versions of Panache, serve this checkout's benchmark with both versions of `src/`, where `<old>` is a checkout of the old version:
+
+```sh
+mkdir -p /tmp/pair/before /tmp/pair/after
+cp -R <old>/src benchmarks /tmp/pair/before/ && cp -R src benchmarks /tmp/pair/after/
+python3 -m http.server 8000 -d /tmp/pair >/dev/null 2>&1 &
+node benchmarks/frames.mjs before=http://localhost:8000/before/benchmarks/layers.html after=http://localhost:8000/after/benchmarks/layers.html --runs 6 --size 2506x1439
+```
+
+The report's first line should say 120 Hz, give or take one. On December 31, 2026, `layers.html` missed an estimated 16.7% of refreshes panning nearby, 19.1% pinching, 10.3% in flicks and 1.2% panning the whole board. That was six runs in Chrome 159 on a virtual Apple M6, at 2,506 × 1,292 CSS pixels, 2× and 120 Hz. A virtual Mac shares its GPU, so use these numbers for comparisons, not as what a real Mac misses.
+
+An invisible one-pixel `backdrop-filter` over the board cut the pinching figure to 2.3%. Panache leaves it out: it relies on how Chrome happens to combine layers, and Michael couldn't feel a difference side by side on his own Mac.
 
 ## What makes the comparison fair
 

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Panache · board with a headings layer</title>
+<link rel="stylesheet" href="../src/camera.css">
+<style>
+  main { position: fixed; inset: 0; background: #f4f3ea; }
+  #under { position: absolute; left: 0; top: 0; transform-origin: 0 0; font: 600 28px system-ui; color: #191b1e; }
+  #under section { position: absolute; border-radius: 48px; }
+  #under p { position: absolute; margin: 0; white-space: nowrap; }
+</style>
+<main tabindex="0" aria-label="Phones with headings and lines"></main>
+<script type="module">
+  // 114 phones with section backgrounds and headings in one HTML layer under the canvas, and lines drawn over them:
+  // the layers a real board stacks up. frames.mjs moves it. ?bare leaves the HTML layer out.
+  import { board, prepare } from '../src/board.js'
+  import { direct } from '../src/camera.js'
+  import { painter } from './lines.js'
+  import { phones } from './phones.js'
+
+  const view = document.querySelector('main'), COLUMNS = 19, X = 512, Y = 1100
+  const frames = phones().slice(0, 114).map((f, i) => ({ ...f, x: 80 + i % COLUMNS * X, y: 160 + Math.floor(i / COLUMNS) * Y }))
+  const under = document.createElement('div')
+  under.id = 'under'
+  under.style.cssText = `width:${COLUMNS * X}px;height:${frames.length / COLUMNS * Y}px`
+  under.innerHTML = Array.from({ length: frames.length / COLUMNS }, (_, i) =>
+    `<section style="left:20px;top:${i * Y + 20}px;width:${COLUMNS * X - 40}px;height:${Y - 40}px;background:hsl(${i * 60} 40% 92%)"></section>`).join('') +
+    frames.map((f, i) => `<p style="left:${f.x}px;top:${f.y - 70}px">Screen ${i + 1}</p>`).join('')
+  direct(under)
+  board(view, await prepare(frames), {
+    drawOver: painter(frames),
+    onMove: cam => { under.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.s})` },
+  })
+  if (!new URLSearchParams(location.search).has('bare')) view.prepend(under)
+</script>
+</html>

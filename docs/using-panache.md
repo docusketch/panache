@@ -131,7 +131,7 @@ Avoid two shortcuts that look right. Each dropped most frames at some zoom level
 - **Don't put an HTML or SVG layer the size of the board above the canvas.** It can pan smoothly until the first zoom, then the browser has to redraw that huge layer at each new scale. `drawOver` also drops frames without a GPU when the whole board is in view, but holds up at closer zooms.
 - **Don't raise `imageSmoothingQuality` on the board's canvas.** The browser then filters the large previews again on every frame. Panache already keeps smaller copies of each preview, so small text stays as readable as its size allows.
 
-Headings and labels between frames can be HTML in one layer under the canvas. Create the layer before the board, pass it to `direct(el)` from `camera.js` once, move it in `onMove(cam)` with `translate(${cam.x}px, ${cam.y}px) scale(${cam.s})` from a `0 0` transform origin, and `prepend` it to the container after `board()` returns. On a board of 19 phones that layer had no measurable cost.
+Headings and labels between frames can be HTML in one layer under the canvas. Create the layer before the board, pass it to `direct(el)` from `camera.js` once, move it in `onMove(cam)` with `translate(${cam.x}px, ${cam.y}px) scale(${cam.s})` from a `0 0` transform origin, and `prepend` it to the container after `board()` returns. On a board of 19 phones that layer had no measurable cost at 60 Hz. At 120 Hz in a large window, Chrome on a Mac [can drop frames](../benchmarks/README.md#test-a-large-window-at-120-hz) while you pinch a board with one.
 
 ## Bring your own HTML
 
